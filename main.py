@@ -14,7 +14,7 @@ def activacion(symbols):
     print(f"Iniciando sistema de Trading Optimus")
     while True:
         current_time = datetime.now()
-        if current_time.minute == 13 and current_time.second == 10:
+        if current_time.minute == 1 and current_time.second == 10:
             for symbol in symbols:
                 # Se extraen los parametros globales del sistema
                 global_parameters = get_global_parameters()
