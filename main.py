@@ -4,9 +4,10 @@ import requests
 
 # Modulos locales
 from calculations import hanking_ashi_bars
-from bybit_modules import send_order_to_bybit, is_position_open, send_close_to_bybit
+from bybit_modules import is_position_open, send_close_to_bybit
 from miscelaneos import send_telegram_notification, write_messages, asset_sentiment, thresholds
 from parameters_file import get_parameters, get_global_parameters
+from trade_conditions import long_range_condition, short_range_condition, long_trend_condition, short_trend_condition
 
 
 def activacion(symbols):
@@ -202,68 +203,14 @@ def activacion(symbols):
 
                     # SI NO HAY ORDEN ABIERTA, SE COMPRUEBAN LAS CONDICIONES DE ENTRADA EN CUATRO HORAS
                     else:
-                        if last_d == 1 and (antepenultim_h == 0 and penultim_h == 1): # Diario: Alcista, Señal: Alcista
-                            # sentiment = asset_sentiment(parameters.asset)
-                            high, low = thresholds(symbol, parameters.qty, max_threshold=150)
-                            trend_profile = True if ((current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == True) or
-                                                     (current_time.weekday() in (4, 5, 6) and global_parameters.range_market == False)) else False # 0 = lunes
-                            rage_profile = True if ((current_time.weekday() in (4, 5, 6) and global_parameters.range_market == True) or     # 4 = Viernes
-                                                    (current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == False)) else False
+                        _long_trend_condition = long_trend_condition(symbol, last_d, antepenultim_d, penultim_d, parameters, global_parameters)
+                        _short_range_condition = short_range_condition(symbol, last_d, antepenultim_d, penultim_d, parameters, global_parameters)
+                        _short_trend_condition = short_trend_condition(symbol, last_d, antepenultim_d, penultim_d, parameters, global_parameters)
+                        _long_range_condition = long_range_condition(symbol, last_d, antepenultim_d, penultim_d, parameters, global_parameters)
 
-                            if trend_profile:
-                                message = (
-                                    f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                    f"Posicion ALCISTA (Valeria): Condiciones de entrada favorables. Se procede con envio de orden.")
-                                print(message)
-                                write_messages(message)
-                                send_order_to_bybit(symbol, "Buy", parameters.api_key, parameters.api_secret,
-                                                    parameters.qty, parameters.url, stoploss=low, takeprofit=high)
-                                send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                                time.sleep(1)
-                                continue
-                            elif rage_profile:  # Emily Profile
-                                message = (
-                                    f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                    f"Posicion BAJISTA (Emily): Condiciones de entrada favorables. Se procede con envio de orden.")
-                                print(message)
-                                write_messages(message)
-                                send_order_to_bybit(symbol, "Sell", parameters.api_key_prime,
-                                                    parameters.api_secret_prime, parameters.qty, parameters.url,
-                                                    stoploss=high, takeprofit=low)  # INSTANCIA SECUNDARIA (Emily)
-                                send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                                time.sleep(1)
-                                continue
-                        elif last_d == 0 and (antepenultim_h == 1 and penultim_h == 0): # Diario: Bajista, Señal: Bajista
-                            # sentiment = asset_sentiment(parameters.asset)
-                            high, low = thresholds(symbol, parameters.qty, max_threshold=150)
-                            trend_profile = True if ((current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == True) or
-                                                     (current_time.weekday() in (4, 5, 6) and global_parameters.range_market == False)) else False # 0 = lunes
-                            rage_profile = True if ((current_time.weekday() in (4, 5, 6) and global_parameters.range_market == True) or     # 4 = Viernes
-                                                    (current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == False)) else False
+                        if _long_trend_condition or _short_range_condition or _short_trend_condition or _long_trend_condition:
+                            continue
 
-                            if trend_profile:
-                                message = (
-                                    f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                    f"Posicion BAJISTA (Valeria): Condiciones de entrada favorables. Se procede con envio de orden.")
-                                print(message)
-                                write_messages(message)
-                                send_order_to_bybit(symbol, "Sell", parameters.api_key, parameters.api_secret,
-                                                    parameters.qty, parameters.url, stoploss=high, takeprofit=low)
-                                send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                                time.sleep(1)
-                                continue
-                            elif rage_profile:  # Emily Profile
-                                message = (
-                                    f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                    f"Posicion ALCISTA (Emily): Condiciones de entrada favorables. Se procede con envio de orden.")
-                                print(message)
-                                write_messages(message)
-                                send_order_to_bybit(symbol, "Buy", parameters.api_key_prime,
-                                                    parameters.api_secret_prime, parameters.qty, parameters.url,
-                                                    stoploss=low, takeprofit=high)  # INSTANCIA SECUNDARIA (Emily)
-                                send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                                time.sleep(1)
-                                continue
                         else:
                             trend_profile = True if ((current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == True) or
                                                      (current_time.weekday() in (4, 5, 6) and global_parameters.range_market == False)) else False # 0 = lunes

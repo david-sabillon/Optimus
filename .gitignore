@@ -1,5 +1,6 @@
 # Credenciales y configuración local
 parameters.json
+global_parameters.json
 parameters*
 .env
 .env.*
