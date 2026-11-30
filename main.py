@@ -143,13 +143,14 @@ def activacion(symbols):
                             send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url, parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
                             time.sleep(2)
+                            continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion ALCISTA (Valeria): activa y sin cambios. Se mantiene la posicion.")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
-
+                            continue
                     elif comprobacion_trend == "Sell":
                         if penultim_h == 1:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -159,15 +160,17 @@ def activacion(symbols):
                             send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url, parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
                             time.sleep(2)
+                            continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Valeria): activa y sin cambios. Se mantiene la posicion.")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
+                            continue
 
-                    # -------- Comprobacion para la posicion de la instancia secundaria PRIME en 4 horas (Emily) ---------
-                    if comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
+                    # -------- Comprobacion para la posicion de la instancia secundaria PRIME en CUATRO HORAS (Emily) ---------
+                    elif comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
                         if penultim_h == 1 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -178,13 +181,15 @@ def activacion(symbols):
                                                 parameters.url,
                                                 parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                            time.sleep(2)
+                            time.sleep(1)
+                            continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion ALCISTA (Emily): activa y sin cambios. Se mantiene la posicion.")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
+                            continue
                     elif comprobacion_range == "Sell":
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
                         if penultim_h == 0 or pnl < global_parameters.pnl_nr:
@@ -197,22 +202,24 @@ def activacion(symbols):
                                                 parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
                             time.sleep(1)
+                            continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Emily): activa y sin cambios. Se mantiene la posicion.")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
+                            continue
 
 
                     # SI NO HAY ORDEN ABIERTA, SE COMPRUEBAN LAS CONDICIONES DE ENTRADA EN CUATRO HORAS
                     else:
-                        _long_trend_condition = long_trend_condition(symbol, last_d, antepenultim_d, penultim_d, parameters, global_parameters)
-                        _short_range_condition = short_range_condition(symbol, last_d, antepenultim_d, penultim_d, parameters, global_parameters)
-                        _short_trend_condition = short_trend_condition(symbol, last_d, antepenultim_d, penultim_d, parameters, global_parameters)
-                        _long_range_condition = long_range_condition(symbol, last_d, antepenultim_d, penultim_d, parameters, global_parameters)
+                        _long_trend_condition = long_trend_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
+                        _short_range_condition = short_range_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
+                        _short_trend_condition = short_trend_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
+                        _long_range_condition = long_range_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
 
-                        if _long_trend_condition or _short_range_condition or _short_trend_condition or _long_trend_condition:
+                        if _long_trend_condition or _short_range_condition or _short_trend_condition or _long_range_condition:
                             continue
 
                         else:
