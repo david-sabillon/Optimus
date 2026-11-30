@@ -142,7 +142,7 @@ def activacion(symbols):
                             write_messages(message)
                             send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url, parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                            time.sleep(2)
+                            time.sleep(1)
                             continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -159,7 +159,7 @@ def activacion(symbols):
                             write_messages(message)
                             send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url, parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                            time.sleep(2)
+                            time.sleep(1)
                             continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -237,7 +237,7 @@ def activacion(symbols):
                                        f"Sin señales de activacion ({perfil}). Se reinicia el ciclo de comprobacion dentro de cuatro horas.")
                             print(message)
                             write_messages(message)
-                            time.sleep(2)
+                            time.sleep(1)
         time.sleep(1)
 
 # Press the green button in the gutter to run the script..
