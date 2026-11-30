@@ -11,7 +11,7 @@ def long_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
                                  (current_time.weekday() in (4, 5, 6) and global_parameters.range_market == False)) else False  # 0 = lunes
 
         if trend_profile:
-            high, low = thresholds(symbol, parameters.qty, max_threshold=150)
+            high, low = thresholds(symbol, parameters.qty, global_parameters.max_threshold)
             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                 f"Posicion ALCISTA (Valeria): Condiciones de entrada favorables. Se procede con envio de orden.")
             print(message)
@@ -36,7 +36,7 @@ def short_range_condition(symbol, last_d, antepenultim_h,  penultim_h, parameter
                     (current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == False)) else False
 
         if range_profile:
-            high, low = thresholds(symbol, parameters.qty, max_threshold=150)
+            high, low = thresholds(symbol, parameters.qty, global_parameters.max_threshold)
             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                        f"Posicion BAJISTA (Emily): Condiciones de entrada favorables. Se procede con envio de orden.")
             print(message)
@@ -62,7 +62,7 @@ def short_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameter
                                  (current_time.weekday() in (4, 5, 6) and global_parameters.range_market == False)) else False  # 0 = lunes
 
         if trend_profile:
-            high, low = thresholds(symbol, parameters.qty, max_threshold=150)
+            high, low = thresholds(symbol, parameters.qty, global_parameters.max_threshold)
             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                 f"Posicion BAJISTA (Valeria): Condiciones de entrada favorables. Se procede con envio de orden.")
             print(message)
@@ -87,7 +87,7 @@ def long_range_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
                     (current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == False)) else False
 
         if range_profile:
-            high, low = thresholds(symbol, parameters.qty, max_threshold=150)
+            high, low = thresholds(symbol, parameters.qty, global_parameters.max_threshold)
             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                 f"Posicion ALCISTA (Emily): Condiciones de entrada favorables. Se procede con envio de orden.")
             print(message)

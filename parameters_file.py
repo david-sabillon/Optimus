@@ -44,6 +44,8 @@ def get_global_parameters() -> SimpleNamespace:
     return SimpleNamespace(
         trend_market=parameters["trend_market"],
         range_market=parameters["range_market"],
-        system_on=parameters["system_on"]
+        system_on=parameters["system_on"],
+        pnl_nr=parameters["pnl_nr"],
+        max_threshold=parameters["max_threshold"]
     )
 

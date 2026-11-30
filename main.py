@@ -96,7 +96,7 @@ def activacion(symbols):
                     # ---------- Comprobacion de la posicion de la instancia secundaria Prime en 1 hora (Emily) ----------
                     if comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
-                        if last_h == 1 or pnl < -75:
+                        if last_h == 1 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion ALCISTA (Emily): Cierre de vela favorable alcista. Se envia orden de salida de la posicion.")
                             print(message)
@@ -114,7 +114,7 @@ def activacion(symbols):
                             time.sleep(1)
                     elif comprobacion_range == "Sell":
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
-                        if last_h == 0 or pnl < -75:
+                        if last_h == 0 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Emily): Cierre de vela favorable bajista. Se envia orden de salida de la posicion.")
                             print(message)
@@ -169,7 +169,7 @@ def activacion(symbols):
                     # -------- Comprobacion para la posicion de la instancia secundaria PRIME en 4 horas (Emily) ---------
                     if comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
-                        if penultim_h == 1 or pnl < -75:
+                        if penultim_h == 1 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion ALCISTA (Emily): Se produce señal de salida de la posicion.")
                             print(message)
@@ -187,7 +187,7 @@ def activacion(symbols):
                             time.sleep(1)
                     elif comprobacion_range == "Sell":
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
-                        if penultim_h == 0 or pnl < -75:
+                        if penultim_h == 0 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Emily): Se produce señal de salida de la posicion.")
                             print(message)
