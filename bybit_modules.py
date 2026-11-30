@@ -383,3 +383,66 @@ def is_position_open(symbol, api_key, api_secret, url_position, max_retries=5, w
     write_messages(position_error)
     print(position_error)
     return False
+
+def get_position_pnl(symbol, api_key, api_secret, url_position, max_retries=5, wait_time=3):
+    """Consulta el P/L no realizado de una posición y lo devuelve como entero."""
+    current_time = datetime.now()
+
+    for attempt in range(max_retries):
+        try:
+            timestamp = str(int(time.time() * 1000))
+            recv_window = "5000"
+
+            params = {"category": "linear", "symbol": symbol}
+            params_query = "&".join(f"{key}={value}" for key, value in params.items())
+
+            payload = f"{timestamp}{api_key}{recv_window}{params_query}"
+            signature = hmac.new(
+                bytes(api_secret, 'utf-8'),
+                bytes(payload, 'utf-8'),
+                hashlib.sha256
+            ).hexdigest()
+
+            headers = {
+                "Content-Type": "application/json",
+                "X-BAPI-API-KEY": api_key,
+                "X-BAPI-TIMESTAMP": timestamp,
+                "X-BAPI-SIGN": signature,
+                "X-BAPI-RECV-WINDOW": recv_window,
+            }
+
+            response = requests.get(url_position, headers=headers, params=params)
+
+            if response.status_code != 200:
+                error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error al obtener P/L: {response.text}"
+                write_messages(error_message)
+                print(error_message)
+                time.sleep(wait_time)
+                continue
+
+            data = response.json()
+            if data.get("retCode") != 0:
+                error_api = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error en la API: {data.get('retMsg')}"
+                write_messages(error_api)
+                print(error_api)
+                time.sleep(wait_time)
+                continue
+
+            positions = data.get("result", {}).get("list", [])
+            if not positions:
+                return 0
+
+            return int(float(positions[0].get("unrealisedPnl", 0)))
+
+        except Exception as e:
+            pnl_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
+                         f"Error al consultar el P/L (Intento {attempt + 1}/{max_retries}): {e}")
+            write_messages(pnl_error)
+            print(pnl_error)
+            time.sleep(wait_time)
+
+    pnl_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
+                 "No se pudo consultar el P/L después de varios intentos.")
+    write_messages(pnl_error)
+    print(pnl_error)
+    return 0

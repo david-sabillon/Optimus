@@ -4,8 +4,8 @@ import requests
 
 # Modulos locales
 from calculations import hanking_ashi_bars
-from bybit_modules import is_position_open, send_close_to_bybit
-from miscelaneos import send_telegram_notification, write_messages, asset_sentiment, thresholds
+from bybit_modules import is_position_open, send_close_to_bybit, get_position_pnl
+from miscelaneos import send_telegram_notification, write_messages
 from parameters_file import get_parameters, get_global_parameters
 from trade_conditions import long_range_condition, short_range_condition, long_trend_condition, short_trend_condition
 
@@ -29,12 +29,12 @@ def activacion(symbols):
                     continue
 
             # Se comprueba si hay una orden abierta
-                comprobacion = is_position_open(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
-                comprobacion_prime = is_position_open(symbol, parameters.api_key_emily, parameters.api_secret_emily,
+                comprobacion_trend = is_position_open(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                comprobacion_range = is_position_open(symbol, parameters.api_key_emily, parameters.api_secret_emily,
                                                 parameters.url_position) # INSTANCIA SECUNDARIA
 
                 # Solo se Descargara datos si hay posicion abierta o esta en el ciclo de cuatro horas
-                if ((comprobacion == "Buy" or comprobacion == "Sell") or (comprobacion_prime == "Buy" or comprobacion_prime == "Sell")
+                if ((comprobacion_trend == "Buy" or comprobacion_trend == "Sell") or (comprobacion_range == "Buy" or comprobacion_range == "Sell")
                         or current_time.hour in (1, 5, 9, 13, 17, 21)):
 
                     # Descarga los datos historicos en las tres temporalidades
@@ -54,7 +54,7 @@ def activacion(symbols):
 
                 # Comprobacion cada hora de posiciones abiertas que vayan contra tendencia antes del cierre de la vela
                 if current_time.hour in (0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20, 22, 23):
-                    if comprobacion == "Buy":
+                    if comprobacion_trend == "Buy":
                         if last_h == 0:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion ALCISTA (Valeria): Vela en desarrollo bajista. Se envia orden de salida de la posicion.")
@@ -73,7 +73,7 @@ def activacion(symbols):
                             time.sleep(1)
 
 
-                    elif comprobacion == "Sell":
+                    elif comprobacion_trend == "Sell":
                         if last_h == 1:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Valeria): Vela en desarrollo alcista. Se envia orden de salida de la posicion.")
@@ -94,8 +94,9 @@ def activacion(symbols):
 
 
                     # ---------- Comprobacion de la posicion de la instancia secundaria Prime en 1 hora (Emily) ----------
-                    if comprobacion_prime == "Buy":  # INSTANCIA SECUNDARIA
-                        if last_h == 1:
+                    if comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
+                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                        if last_h == 1 or pnl < -75:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion ALCISTA (Emily): Cierre de vela favorable alcista. Se envia orden de salida de la posicion.")
                             print(message)
@@ -111,8 +112,9 @@ def activacion(symbols):
                             print(message)
                             write_messages(message)
                             time.sleep(1)
-                    elif comprobacion_prime == "Sell":
-                        if last_h == 0:
+                    elif comprobacion_range == "Sell":
+                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                        if last_h == 0 or pnl < -75:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Emily): Cierre de vela favorable bajista. Se envia orden de salida de la posicion.")
                             print(message)
@@ -132,7 +134,7 @@ def activacion(symbols):
 
                 else:
                     # Comienza la logica condicional para comprobar direccion de posicion abierta o señal de entrada en CUATRO HORAS
-                    if comprobacion == "Buy":
+                    if comprobacion_trend == "Buy":
                         if penultim_h == 0:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion ALCISTA (Valeria): Se produce señal de salida de la posicion.")
@@ -148,7 +150,7 @@ def activacion(symbols):
                             write_messages(message)
                             time.sleep(1)
 
-                    elif comprobacion == "Sell":
+                    elif comprobacion_trend == "Sell":
                         if penultim_h == 1:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Valeria): Se produce señal de salida de la posicion.")
@@ -165,8 +167,9 @@ def activacion(symbols):
                             time.sleep(1)
 
                     # -------- Comprobacion para la posicion de la instancia secundaria PRIME en 4 horas (Emily) ---------
-                    if comprobacion_prime == "Buy":  # INSTANCIA SECUNDARIA
-                        if penultim_h == 1:
+                    if comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
+                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                        if penultim_h == 1 or pnl < -75:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion ALCISTA (Emily): Se produce señal de salida de la posicion.")
                             print(message)
@@ -182,8 +185,9 @@ def activacion(symbols):
                             print(message)
                             write_messages(message)
                             time.sleep(1)
-                    elif comprobacion_prime == "Sell":
-                        if penultim_h == 0:
+                    elif comprobacion_range == "Sell":
+                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                        if penultim_h == 0 or pnl < -75:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Emily): Se produce señal de salida de la posicion.")
                             print(message)
