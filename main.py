@@ -14,7 +14,7 @@ def activacion(symbols):
     print(f"Iniciando sistema de Trading Optimus")
     while True:
         current_time = datetime.now()
-        if current_time.minute == 1 and current_time.second == 10:
+        if current_time.minute == 7 and current_time.second == 10:
             for symbol in symbols:
                 # Se extraen los parametros globales del sistema
                 global_parameters = get_global_parameters()
@@ -29,8 +29,8 @@ def activacion(symbols):
                     continue
 
             # Se comprueba si hay una orden abierta
-                comprobacion = is_position_open(symbol, parameters.api_key, parameters.api_secret, parameters.url_position)
-                comprobacion_prime = is_position_open(symbol, parameters.api_key_prime, parameters.api_secret_prime,
+                comprobacion = is_position_open(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                comprobacion_prime = is_position_open(symbol, parameters.api_key_emily, parameters.api_secret_emily,
                                                 parameters.url_position) # INSTANCIA SECUNDARIA
 
                 # Solo se Descargara datos si hay posicion abierta o esta en el ciclo de cuatro horas
@@ -60,7 +60,7 @@ def activacion(symbols):
                                        f"Posicion ALCISTA (Valeria): Vela en desarrollo bajista. Se envia orden de salida de la posicion.")
                             print(message)
                             write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key, parameters.api_secret, parameters.url,
+                            send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url,
                                                 parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
                             time.sleep(1)
@@ -79,7 +79,7 @@ def activacion(symbols):
                                        f"Posicion BAJISTA (Valeria): Vela en desarrollo alcista. Se envia orden de salida de la posicion.")
                             print(message)
                             write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key, parameters.api_secret, parameters.url,
+                            send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url,
                                                 parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
                             time.sleep(1)
@@ -100,7 +100,7 @@ def activacion(symbols):
                                        f"Posicion ALCISTA (Emily): Cierre de vela favorable alcista. Se envia orden de salida de la posicion.")
                             print(message)
                             write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key_prime, parameters.api_secret_prime,
+                            send_close_to_bybit(symbol, parameters.api_key_emily, parameters.api_secret_emily,
                                                 parameters.url,
                                                 parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
@@ -117,7 +117,7 @@ def activacion(symbols):
                                        f"Posicion BAJISTA (Emily): Cierre de vela favorable bajista. Se envia orden de salida de la posicion.")
                             print(message)
                             write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key_prime, parameters.api_secret_prime,
+                            send_close_to_bybit(symbol, parameters.api_key_emily, parameters.api_secret_emily,
                                                 parameters.url,
                                                 parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
@@ -138,7 +138,7 @@ def activacion(symbols):
                                        f"Posicion ALCISTA (Valeria): Se produce señal de salida de la posicion.")
                             print(message)
                             write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key, parameters.api_secret, parameters.url, parameters.url_position)
+                            send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url, parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
                             time.sleep(2)
                         else:
@@ -154,7 +154,7 @@ def activacion(symbols):
                                        f"Posicion BAJISTA (Valeria): Se produce señal de salida de la posicion.")
                             print(message)
                             write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key, parameters.api_secret, parameters.url, parameters.url_position)
+                            send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url, parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
                             time.sleep(2)
                         else:
@@ -171,7 +171,7 @@ def activacion(symbols):
                                        f"Posicion ALCISTA (Emily): Se produce señal de salida de la posicion.")
                             print(message)
                             write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key_prime, parameters.api_secret_prime,
+                            send_close_to_bybit(symbol, parameters.api_key_emily, parameters.api_secret_emily,
                                                 parameters.url,
                                                 parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
@@ -188,7 +188,7 @@ def activacion(symbols):
                                        f"Posicion BAJISTA (Emily): Se produce señal de salida de la posicion.")
                             print(message)
                             write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key_prime, parameters.api_secret_prime,
+                            send_close_to_bybit(symbol, parameters.api_key_emily, parameters.api_secret_emily,
                                                 parameters.url,
                                                 parameters.url_position)
                             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
