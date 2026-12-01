@@ -55,9 +55,11 @@ def activacion(symbols):
                 # Comprobacion cada hora de posiciones abiertas que vayan contra tendencia antes del cierre de la vela
                 if current_time.hour in (0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20, 22, 23):
                     if comprobacion_trend == "Buy":
+                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
+                                               parameters.url_position)
                         if last_h == 0:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Valeria): Vela en desarrollo bajista. Se envia orden de salida de la posicion.")
+                                       f"Posicion ALCISTA (Valeria): Vela en desarrollo bajista. Se envia orden de salida de la posicion. pnl: {pnl}")
                             print(message)
                             write_messages(message)
                             send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url,
@@ -67,16 +69,19 @@ def activacion(symbols):
 
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Valeria): La posicion continua en tendencia alcista. Se reinicia el ciclo de comprobacion dentro de una hora.")
+                                       f"Posicion ALCISTA (Valeria): La posicion continua en tendencia alcista. Se reinicia el ciclo de comprobacion dentro de una hora. pnl: {pnl}")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
 
 
                     elif comprobacion_trend == "Sell":
+                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
+                                               parameters.url_position)
                         if last_h == 1:
+
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Valeria): Vela en desarrollo alcista. Se envia orden de salida de la posicion.")
+                                       f"Posicion BAJISTA (Valeria): Vela en desarrollo alcista. Se envia orden de salida de la posicion. pnl: {pnl}")
                             print(message)
                             write_messages(message)
                             send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url,
@@ -86,7 +91,7 @@ def activacion(symbols):
 
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Valeria): La posicion continua en tendencia bajista. Se reinicia el ciclo de comprobacion dentro de una hora.")
+                                       f"Posicion BAJISTA (Valeria): La posicion continua en tendencia bajista. Se reinicia el ciclo de comprobacion dentro de una hora. pnl: {pnl}")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
@@ -95,10 +100,10 @@ def activacion(symbols):
 
                     # ---------- Comprobacion de la posicion de la instancia secundaria Prime en 1 hora (Emily) ----------
                     if comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
-                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                        pnl = get_position_pnl(symbol, parameters.api_key_emily, parameters.api_secret_emily, parameters.url_position)
                         if last_h == 1 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Emily): Cierre de vela favorable alcista. Se envia orden de salida de la posicion.")
+                                       f"Posicion ALCISTA (Emily): Cierre de vela favorable alcista o pmpt alcanzado. Se envia orden de salida de la posicion. pnl: {pnl}")
                             print(message)
                             write_messages(message)
                             send_close_to_bybit(symbol, parameters.api_key_emily, parameters.api_secret_emily,
@@ -108,15 +113,15 @@ def activacion(symbols):
                             time.sleep(1)
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Emily): No se presenta vela favorable. Se reinicia el ciclo de comprobacion dentro de una hora.")
+                                       f"Posicion ALCISTA (Emily): No se presenta vela favorable. Se reinicia el ciclo de comprobacion dentro de una hora. pnl: {pnl}")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
                     elif comprobacion_range == "Sell":
-                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                        pnl = get_position_pnl(symbol, parameters.api_key_emily, parameters.api_secret_emily, parameters.url_position)
                         if last_h == 0 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Emily): Cierre de vela favorable bajista. Se envia orden de salida de la posicion.")
+                                       f"Posicion BAJISTA (Emily): Cierre de vela favorable bajista o pmpt alcanzado. Se envia orden de salida de la posicion. pnl: {pnl}")
                             print(message)
                             write_messages(message)
                             send_close_to_bybit(symbol, parameters.api_key_emily, parameters.api_secret_emily,
@@ -126,14 +131,16 @@ def activacion(symbols):
                             time.sleep(1)
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Emily): No se presenta vela favorable. Se reinicia el ciclo de comprobacion dentro de una hora.")
+                                       f"Posicion BAJISTA (Emily): No se presenta vela favorable. Se reinicia el ciclo de comprobacion dentro de una hora. pnl: {pnl}")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
 
 
+
+
                 else:
-                    # Comienza la logica condicional para comprobar direccion de posicion abierta o señal de entrada en CUATRO HORAS
+                    # Comienza la logica condicional para comprobar direccion de posicion abierta o señal de entrada en #### CUATRO HORAS ####
                     if comprobacion_trend == "Buy":
                         if penultim_h == 0:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -146,7 +153,7 @@ def activacion(symbols):
                             continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Valeria): activa y sin cambios. Se mantiene la posicion.")
+                                       f"Posicion ALCISTA (Valeria): Activa y sin cambios. Se mantiene la posicion.")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
@@ -163,7 +170,7 @@ def activacion(symbols):
                             continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Valeria): activa y sin cambios. Se mantiene la posicion.")
+                                       f"Posicion BAJISTA (Valeria): Activa y sin cambios. Se mantiene la posicion.")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
@@ -174,7 +181,7 @@ def activacion(symbols):
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
                         if penultim_h == 1 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Emily): Se produce señal de salida de la posicion.")
+                                       f"Posicion ALCISTA (Emily): Se produce señal de salida o pmpt alcanzado.")
                             print(message)
                             write_messages(message)
                             send_close_to_bybit(symbol, parameters.api_key_emily, parameters.api_secret_emily,
@@ -185,7 +192,7 @@ def activacion(symbols):
                             continue
                         else:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Emily): activa y sin cambios. Se mantiene la posicion.")
+                                       f"Posicion ALCISTA (Emily): Activa y sin cambios. Se mantiene la posicion.")
                             print(message)
                             write_messages(message)
                             time.sleep(1)
@@ -194,7 +201,7 @@ def activacion(symbols):
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
                         if penultim_h == 0 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Emily): Se produce señal de salida de la posicion.")
+                                       f"Posicion BAJISTA (Emily): Se produce señal de salida de la posicion o pmpt alcanzado.")
                             print(message)
                             write_messages(message)
                             send_close_to_bybit(symbol, parameters.api_key_emily, parameters.api_secret_emily,
