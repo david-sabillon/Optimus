@@ -13,12 +13,12 @@ def long_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
                                  (current_time.weekday() in (4, 5, 6) and global_parameters.range_market == False)) else False  # 0 = lunes
 
         if trend_profile:
-            high, low = thresholds(symbol, parameters.qty, global_parameters.max_threshold)
+            qty_div = ajustar_qty(parameters.qty)
+            high, low = thresholds(symbol, qty_div, global_parameters.max_threshold)
             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                 f"Posicion ALCISTA (Valeria): Condiciones de entrada favorables. Se procede con envio de orden.")
             print(message)
             write_messages(message)
-            qty_div = ajustar_qty(parameters.qty)
             send_order_to_bybit(symbol, "Buy", parameters.api_key_valeria, parameters.api_secret_valeria,
                                 qty=qty_div, url=parameters.url, stoploss=low, takeprofit=high)
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
@@ -66,12 +66,12 @@ def short_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameter
                                  (current_time.weekday() in (4, 5, 6) and global_parameters.range_market == False)) else False  # 0 = lunes
 
         if trend_profile:
-            high, low = thresholds(symbol, parameters.qty, global_parameters.max_threshold)
+            qty_div = ajustar_qty(parameters.qty)
+            high, low = thresholds(symbol, qty_div, global_parameters.max_threshold)
             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                 f"Posicion BAJISTA (Valeria): Condiciones de entrada favorables. Se procede con envio de orden.")
             print(message)
             write_messages(message)
-            qty_div = ajustar_qty(parameters.qty)
             send_order_to_bybit(symbol, "Sell", parameters.api_key_valeria, parameters.api_secret_valeria,
                                 qty=qty_div, url=parameters.url, stoploss=high, takeprofit=low)
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
