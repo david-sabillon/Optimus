@@ -159,9 +159,9 @@ def activacion(symbols):
                             time.sleep(1)
 
                     elif comprobacion_trend == "Sell":
+                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
+                                               parameters.url_position)
                         if penultim_h == 1:
-                            pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
-                                                   parameters.url_position)
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Posicion BAJISTA (Valeria): Se produce señal de salida de la posicion. pnl: {pnl}")
                             print(message)
