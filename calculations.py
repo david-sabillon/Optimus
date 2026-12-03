@@ -72,9 +72,9 @@ def hanking_ashi_bars(symbol):
     # La importación local evita la dependencia circular con main.py.
 
     heikin_ashi_diaria = get_kline_data(symbol, interval="D", limit=HISTORICAL_CANDLES)
-    time.sleep(5)
+    time.sleep(2)
     heikin_ashi_hora = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES)
-    time.sleep(5)
+    time.sleep(2)
 
     last_ashi_diaria, penultim_ashi_diaria, antepenultim_ashi_diaria = _heikin_ashi_direction(heikin_ashi_diaria, "diaria")
     last_ashi_hora, penultim_ashi_hora, antepenultim_ashi_hora = _heikin_ashi_direction(heikin_ashi_hora, "horaria")
@@ -87,3 +87,11 @@ def hanking_ashi_bars(symbol):
         antepenultim_ashi_diaria,
         antepenultim_ashi_hora,
     )
+
+def ajustar_qty(qty):
+    """Divide qty entre 2.5 y ajusta decimales o entero según su tamaño."""
+    resultado = qty / 2.5
+    if resultado < 1:
+        return round(resultado, 3)
+    else:
+        return int(resultado)
