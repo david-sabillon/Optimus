@@ -26,6 +26,8 @@ def get_parameters(symbol: str) -> SimpleNamespace:
         api_secret_valeria=parameters["api_secret_valeria"],
         api_key_emily=parameters["api_key_emily"],
         api_secret_emily=parameters["api_secret_emily"],
+        api_key_danilo=parameters["api_key_danilo"],
+        api_secret_danilo=parameters["api_secret_danilo"],
         software=parameters["software"],
         qty=parameters["qty"],
         url=parameters["url_demo"],
