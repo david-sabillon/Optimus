@@ -25,37 +25,11 @@ def long_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
             time.sleep(1)
             return trend_profile
         else:
-            trend_profile = False
+            trend_profile = True
             return trend_profile
     else:
         trend_profile = False
     return trend_profile
-
-def short_range_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters, global_parameters):
-    """Funcion para verificar senales bajistas en dias de rango (Emily)"""
-    if last_d == 0 and (antepenultim_h == 0 and penultim_h == 1):  # Diario: Bajista, Señal: alcista
-        current_time = datetime.now()
-        range_profile = True if ((current_time.weekday() in (4, 5, 6) and global_parameters.range_market == True) or  # 4 = Viernes
-                    (current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == False)) else False
-
-        if range_profile:
-            high, low = thresholds(symbol, parameters.qty, global_parameters.max_threshold)
-            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                       f"Posicion BAJISTA (Emily): Condiciones de entrada favorables. Se procede con envio de orden.")
-            print(message)
-            write_messages(message)
-            send_order_to_bybit(symbol, "Sell", parameters.api_key_emily,
-                                parameters.api_secret_emily, parameters.qty, parameters.url,
-                                stoploss=high, takeprofit=low)  # INSTANCIA SECUNDARIA (Emily)
-            send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-            time.sleep(1)
-            return range_profile
-        else:
-            range_profile = False
-            return range_profile
-    else:
-        range_profile = False
-        return range_profile
 
 def short_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters, global_parameters):
     """Funcion para verificar senales bajistas en dias de tendencia (Valeria)"""
@@ -77,11 +51,37 @@ def short_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameter
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
             return trend_profile
         else:
-            trend_profile = False
+            trend_profile = True
             return trend_profile
     else:
         trend_profile = False
         return trend_profile
+
+def short_range_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters, global_parameters):
+    """Funcion para verificar senales bajistas en dias de rango (Emily)"""
+    if last_d == 0 and (antepenultim_h == 0 and penultim_h == 1):  # Diario: Bajista, Señal: alcista
+        current_time = datetime.now()
+        range_profile = True if ((current_time.weekday() in (4, 5, 6) and global_parameters.range_market == True) or  # 4 = Viernes
+                    (current_time.weekday() in (0, 1, 2, 3) and global_parameters.trend_market == False)) else False
+
+        if range_profile:
+            high, low = thresholds(symbol, parameters.qty, global_parameters.max_threshold)
+            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
+                       f"Posicion BAJISTA (Emily): Condiciones de entrada favorables. Se procede con envio de orden.")
+            print(message)
+            write_messages(message)
+            send_order_to_bybit(symbol, "Sell", parameters.api_key_emily,
+                                parameters.api_secret_emily, parameters.qty, parameters.url,
+                                stoploss=high, takeprofit=low)  # INSTANCIA SECUNDARIA (Emily)
+            send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
+            time.sleep(1)
+            return range_profile
+        else:
+            range_profile = True
+            return range_profile
+    else:
+        range_profile = False
+        return range_profile
 
 def long_range_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters, global_parameters):
     """Funcion para verificar senales alcistas en dias de rango (Emily)"""
@@ -102,7 +102,7 @@ def long_range_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
             return range_profile
         else:
-            range_profile = False
+            range_profile = True
             return range_profile
     else:
         range_profile = False
@@ -130,7 +130,7 @@ def short_partial_condition(symbol, last_d, antepenultim_h,  penultim_h, paramet
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
             return partial_profile
         else:
-            partial_profile = False
+            partial_profile = True
             return partial_profile
     else:
         partial_profile = False
@@ -155,8 +155,9 @@ def long_partial_condition(symbol, last_d, antepenultim_h,  penultim_h, paramete
                                 stoploss=low, takeprofit=high)  # INSTANCIA TERCIARIA (Danilo)
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
             return partial_profile
-        else: partial_profile = False
-        return partial_profile
+        else:
+            partial_profile = True
+            return partial_profile
     else:
         partial_profile = False
         return partial_profile
