@@ -35,8 +35,8 @@ def activacion(symbols):
                 comprobacion_partial = is_position_open(symbol, parameters.api_key_danilo, parameters.api_secret_danilo,
                                                 parameters.url_position) # INSTANCIA TERCIARIA
 
-                # Solo se Descargara datos si hay posicion abierta o esta en el ciclo de cuatro horas
-                if ((comprobacion_trend == "Buy" or comprobacion_trend == "Sell") or (comprobacion_range == "Buy" or comprobacion_range == "Sell") or (comprobacion_partial == "Buy" or comprobacion_partial == "Sell")
+                # Solo se Descargara datos si hay posicion abierta (en ciclo de hora) o esta en el ciclo de cuatro horas
+                if ((comprobacion_trend in ("Buy", "Sell")) or (comprobacion_range in ("Buy", "Sell")) or (comprobacion_partial in ("Buy", "Sell"))
                         or current_time.hour in (1, 5, 9, 13, 17, 21)):
 
                     # Descarga los datos historicos en las tres temporalidades
@@ -208,7 +208,7 @@ def activacion(symbols):
                             write_messages(message)
                             time.sleep(1)
 
-                    elif comprobacion_trend == "Sell":
+                    if comprobacion_trend == "Sell":
                         pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
                                                parameters.url_position)
                         if penultim_h == 1:
@@ -229,7 +229,7 @@ def activacion(symbols):
 
 
                     # -------- Comprobacion para la posicion de la instancia secundaria range en CUATRO HORAS (Emily) ---------
-                    elif comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
+                    if comprobacion_range == "Buy":  # INSTANCIA SECUNDARIA
                         pnl = get_position_pnl(symbol, parameters.api_key_emily, parameters.api_secret_emily, parameters.url_position)
                         if penultim_h == 1 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -249,7 +249,7 @@ def activacion(symbols):
                             write_messages(message)
                             time.sleep(1)
 
-                    elif comprobacion_range == "Sell":
+                    if comprobacion_range == "Sell":
                         pnl = get_position_pnl(symbol, parameters.api_key_emily, parameters.api_secret_emily, parameters.url_position)
                         if penultim_h == 0 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -272,7 +272,7 @@ def activacion(symbols):
 
 
                     # -------- Comprobacion para la posicion de la instancia terciaria partial en CUATRO HORAS (Danilo) ---------
-                    elif comprobacion_partial == "Buy":  # INSTANCIA TERCIARIA
+                    if comprobacion_partial == "Buy":  # INSTANCIA TERCIARIA
                         pnl = get_position_pnl(symbol, parameters.api_key_danilo, parameters.api_secret_danilo, parameters.url_position)
                         if penultim_h == 1 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -292,7 +292,7 @@ def activacion(symbols):
                             write_messages(message)
                             time.sleep(1)
 
-                    elif comprobacion_partial == "Sell":
+                    if comprobacion_partial == "Sell":
                         pnl = get_position_pnl(symbol, parameters.api_key_danilo, parameters.api_secret_danilo, parameters.url_position)
                         if penultim_h == 0 or pnl < global_parameters.pnl_nr:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
@@ -316,7 +316,7 @@ def activacion(symbols):
 
                 # SI NO HAY ORDEN ABIERTA, SE COMPRUEBAN LAS CONDICIONES DE ENTRADA EN CUATRO HORAS
                 if current_time.hour in (1, 5, 9, 13, 17, 21):
-                    if comprobacion_trend != "Buy" or comprobacion_trend != "Sell":
+                    if comprobacion_trend not in ("Buy", "Sell"):
                         _long_trend_condition = long_trend_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
                         _short_trend_condition = short_trend_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
                         if _long_trend_condition == False and _short_trend_condition == False:
@@ -324,18 +324,16 @@ def activacion(symbols):
                                        f"Sin señales de activacion (Valeria). Se reinicia el ciclo de comprobacion dentro de cuatro horas.")
                             print(message)
                             write_messages(message)
-                    elif  comprobacion_range != "Buy" or comprobacion_range != "Sell":
-                        _short_range_condition = short_range_condition(symbol, last_d, antepenultim_h, penultim_h,
-                                                                       parameters, global_parameters)
+                    if  comprobacion_range not in ("Buy", "Sell"):
+                        _short_range_condition = short_range_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
                         _long_range_condition = long_range_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
                         if _long_range_condition == False and _short_range_condition == False:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Sin señales de activacion (Emily). Se reinicia el ciclo de comprobacion dentro de cuatro horas.")
                             print(message)
                             write_messages(message)
-                    elif  comprobacion_partial != "Buy" or comprobacion_partial != "Sell":
-                        _short_partial_condition = short_partial_condition(symbol, last_d, antepenultim_h, penultim_h,
-                                                                       parameters, global_parameters)
+                    if  comprobacion_partial not in ("Buy", "Sell"):
+                        _short_partial_condition = short_partial_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
                         _long_partial_condition = long_partial_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
                         if _long_partial_condition == False and _short_partial_condition == False:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "

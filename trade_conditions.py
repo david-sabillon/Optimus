@@ -25,10 +25,6 @@ def long_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
             time.sleep(1)
             return trend_profile
         else:
-            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                       f"Sin señales de activacion (Valeria). Se reinicia el ciclo de comprobacion dentro de cuatro horas.")
-            print(message)
-            write_messages(message)
             trend_profile = False
             return trend_profile
     else:
@@ -79,7 +75,6 @@ def short_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameter
             send_order_to_bybit(symbol, "Sell", parameters.api_key_valeria, parameters.api_secret_valeria,
                                 qty=qty_div, url=parameters.url, stoploss=high, takeprofit=low)
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-            time.sleep(1)
             return trend_profile
         else:
             trend_profile = False
@@ -105,10 +100,10 @@ def long_range_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
                                 parameters.api_secret_emily, parameters.qty, parameters.url,
                                 stoploss=low, takeprofit=high)  # INSTANCIA SECUNDARIA (Emily)
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-            time.sleep(1)
             return range_profile
-        else: range_profile = False
-        return range_profile
+        else:
+            range_profile = False
+            return range_profile
     else:
         range_profile = False
         return range_profile
@@ -133,7 +128,6 @@ def short_partial_condition(symbol, last_d, antepenultim_h,  penultim_h, paramet
                                 parameters.api_secret_danilo, parameters.qty, parameters.url,
                                 stoploss=high, takeprofit=low)  # INSTANCIA TERCIARIA (Danilo)
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-            time.sleep(1)
             return partial_profile
         else:
             partial_profile = False
@@ -160,7 +154,6 @@ def long_partial_condition(symbol, last_d, antepenultim_h,  penultim_h, paramete
                                 parameters.api_secret_danilo, parameters.qty, parameters.url,
                                 stoploss=low, takeprofit=high)  # INSTANCIA TERCIARIA (Danilo)
             send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-            time.sleep(1)
             return partial_profile
         else: partial_profile = False
         return partial_profile
