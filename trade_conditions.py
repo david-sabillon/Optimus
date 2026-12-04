@@ -115,7 +115,7 @@ def short_partial_condition(symbol, last_d, antepenultim_h,  penultim_h, paramet
     if last_d == 0 and (antepenultim_h == 0 and penultim_h == 1):  # Diario: Bajista, Señal: alcista
         current_time = datetime.now()
         partial_profile = True if ((current_time.weekday() in (0, 1, 2, 3) and global_parameters.range_market == True
-                                   and current_time.hour in (1, 5, 9, 21)) or (current_time.weekday() in (4, 5, 6)) and global_parameters.range_market == True
+                                   and current_time.hour in (1, 5, 21)) or (current_time.weekday() in (4, 5, 6)) and global_parameters.range_market == True
                                    and current_time.hour in (1, 5, 9, 13, 17, 21)) else False # 4 = Viernes
 
         if partial_profile:
@@ -141,7 +141,7 @@ def long_partial_condition(symbol, last_d, antepenultim_h,  penultim_h, paramete
     if last_d == 1 and (antepenultim_h == 1 and penultim_h == 0):  # Diario: Bajista, Señal: alcista
         current_time = datetime.now()
         partial_profile = True if ((current_time.weekday() in (0, 1, 2, 3) and global_parameters.range_market == True
-                                    and current_time.hour in (1, 5, 9, 21)) or (current_time.weekday() in (4, 5, 6)) and global_parameters.range_market == True
+                                    and current_time.hour in (1, 5, 9)) or (current_time.weekday() in (4, 5, 6)) and global_parameters.range_market == True
                                    and current_time.hour in (1, 5, 9, 13, 17, 21)) else False  # 4 = Viernes
 
         if partial_profile:
