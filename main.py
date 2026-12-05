@@ -324,6 +324,7 @@ def activacion(symbols):
                                        f"Sin señales de activacion (Valeria). Se reinicia el ciclo de comprobacion dentro de cuatro horas.")
                             print(message)
                             write_messages(message)
+
                     if  comprobacion_range not in ("Buy", "Sell"):
                         _short_range_condition = short_range_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
                         _long_range_condition = long_range_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
@@ -332,6 +333,7 @@ def activacion(symbols):
                                        f"Sin señales de activacion (Emily). Se reinicia el ciclo de comprobacion dentro de cuatro horas.")
                             print(message)
                             write_messages(message)
+
                     if  comprobacion_partial not in ("Buy", "Sell"):
                         _short_partial_condition = short_partial_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
                         _long_partial_condition = long_partial_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
