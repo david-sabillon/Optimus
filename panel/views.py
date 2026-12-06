@@ -10,11 +10,18 @@ from django import forms
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
+from django.views.csrf import csrf_failure as default_csrf_failure
 
 from parameters_file import JSON_DIR
 
 DIRECTIONS = [("alcista", "Alcista"), ("bajista", "Bajista")]
 logger = logging.getLogger(__name__)
+
+
+def csrf_failure(request, reason=""):
+    if request.headers.get("Accept") == "application/json":
+        return JsonResponse({"error": f"Django rechazó la comprobación CSRF: {reason}"}, status=403)
+    return default_csrf_failure(request, reason=reason)
 
 
 class StatusForm(forms.Form):

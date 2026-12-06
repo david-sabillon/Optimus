@@ -18,3 +18,4 @@ TEMPLATES = [{
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "panel" / "static"]
 LANGUAGE_CODE = "es"
+CSRF_FAILURE_VIEW = "panel.views.csrf_failure"
