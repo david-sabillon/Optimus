@@ -4,7 +4,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("OPTIMUS_PANEL_SECRET") or secrets.token_urlsafe(48)
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", "192.168.0.11"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", "192.168.0.11", "ras"]
 ROOT_URLCONF = "panel.urls"
 INSTALLED_APPS = ["django.contrib.staticfiles"]
 MIDDLEWARE = [
