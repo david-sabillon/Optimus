@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from contextlib import contextmanager
 from fcntl import LOCK_EX, flock
@@ -13,6 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 from parameters_file import JSON_DIR
 
 DIRECTIONS = [("alcista", "Alcista"), ("bajista", "Bajista")]
+logger = logging.getLogger(__name__)
 
 
 class StatusForm(forms.Form):
@@ -101,12 +103,19 @@ def save(request, path, form, *, direction=False):
     if not form.is_valid():
         return JsonResponse({"error": " ".join(error for errors in form.errors.values() for error in errors)}, status=400)
 
-    with configuration_lock():
-        config = read_config(path)
-        if direction and config["status"] != 1:
-            return JsonResponse({"error": "Enciende el activo antes de cambiar la dirección."}, status=409)
-        config.update(form.cleaned_data)
-        write_config(path, config)
+    try:
+        with configuration_lock():
+            config = read_config(path)
+            if direction and config["status"] != 1:
+                return JsonResponse({"error": "Enciende el activo antes de cambiar la dirección."}, status=409)
+            config.update(form.cleaned_data)
+            write_config(path, config)
+    except PermissionError:
+        logger.exception("Permisos insuficientes para actualizar %s", path)
+        return JsonResponse({"error": "El servicio no tiene permiso para escribir en json_parameters."}, status=500)
+    except OSError:
+        logger.exception("Error del sistema al actualizar %s", path)
+        return JsonResponse({"error": "No se pudo escribir el JSON. Consulta el registro del servicio."}, status=500)
 
     if request.headers.get("Accept") == "application/json":
         return JsonResponse({"saved": True})

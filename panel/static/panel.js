@@ -17,8 +17,14 @@ async function save(form, submitter) {
       body: values,
       headers: { Accept: "application/json" },
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
+    if (response.status === 403) {
+      throw new Error("El servidor rechazó la solicitud (HTTP 403). Recarga la página e inténtalo de nuevo.");
+    }
+    if (!response.ok) {
+      const data = response.headers.get("content-type")?.includes("application/json")
+        ? await response.json() : null;
+      throw new Error(data?.error || `No se pudo guardar el cambio (HTTP ${response.status}).`);
+    }
     notify("Cambios guardados");
     return true;
   } catch (error) {
