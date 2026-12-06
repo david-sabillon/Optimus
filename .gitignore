@@ -19,3 +19,11 @@ __pycache__/
 
 # Salidas y registros locales
 *.log
+
+# Nuevos archivos de programa
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+.persistence.lock
+persistence_events.csv
+optimus_history_extended/

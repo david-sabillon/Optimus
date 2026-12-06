@@ -1,0 +1,82 @@
+OPTIMUS — PERSISTENCIA DIRECCIONAL hold24 (solo Valeria DEMO)
+Versión experimental independiente. Basada en la fase 2 de investigación.
+
+INSTALACIÓN
+1. Detener bot anterior y dejar cuenta DEMO Valeria sin posiciones ni órdenes abiertas.
+   No operar manualmente ni con otro bot en esta misma cuenta/símbolos.
+2. Desde raíz del proyecto: git switch -c persistence-24h
+3. Copiar/descomprimir los archivos del ZIP en la raíz. Reemplaza main.py.
+   Mantén parameters_file.py, requirements.txt y json_parameters/ existentes.
+   valeria_api.py se reemplaza si ya existía: esta versión admite solo DEMO.
+4. Python 3.10+ en Linux, requests instalado. python -m unittest -v test_persistence
+5. Global JSON: system_on=true, trend_market=true, max_threshold=150.
+   range_market y pnl_nr no intervienen. status=1 para cada activo habilitado.
+   El lector original usa url_demo, url_position_demo y claves de Valeria.
+   Solo https://api-demo.bybit.com/v5/order/create y /v5/position/list.
+6. python main.py : observación (sin órdenes ni consulta de posiciones privadas).
+   python main.py --execute --symbols BTCUSDT : prueba DEMO de un activo.
+   python main.py --execute : los 27 activos habilitados.
+   --once evalúa si se encuentra dentro de la ventana del ciclo; si no, sale.
+   Sin --execute no se simula el estado de posiciones, solo señales.
+
+ESTRATEGIA FIJA
+- 27 símbolos originales; no se elimina correlación ni se cambia el tamaño.
+- Fronteras 00/04/08/12/16/20 UTC. Se procesan a partir de +70 s y hasta +15 min.
+- 12 retornos logarítmicos cerrados de 1h: P=media(signo(retorno)).
+- 12 comparaciones consecutivas de signos (13 retornos), ceros no cuentan.
+- abs(P)>=0.33, inversiones/12<=0.33 (máximo 3), recorrido relativo>=1.
+- Recorrido: media de magnitudes de 12 retornos / mediana de ventanas previas
+  hasta 672 observaciones, excluyendo las 12 más recientes, mínimo 168.
+- Filtro común de disponibilidad de datos de fase 2: 20 velas 4h y 20 diarias
+  cerradas y valores finitos de las variables de estudio. No usa Heikin-Ashi.
+- Qty original / 2.5, con redondeo del código original. No se modifica si no
+  cumple las restricciones del instrumento; en ese caso se omite.
+- SL/TP de referencia: cierre 4h anterior +/- 150/qty, con ajuste al tick real.
+  NO son USD 150 garantizados de ganancia/pérdida. Se omite la entrada si
+  la apertura o último precio consultado están fuera de ese intervalo.
+- Stop/TP alojados en Bybit; cierre de tiempo en frontera de entrada +24h.
+  Revisión cada hora (también si se perdió la frontera por caída del proceso).
+  El cierre puede retrasarse por ejecución, interrupción o respuesta incierta.
+- Solo Valeria, sin restricciones por día. No Emily, Danilo ni salidas HA.
+
+SEGURIDAD OPERATIVA
+- Sin autorización para endpoints reales ni testnet: solo DEMO.
+- Journal SQLite antes de POST; identificador de orden único; consulta de orden
+  por link y reconciliación de posición en ciclos posteriores. No se reenvían
+  órdenes pendientes/desconocidas. Si queda bloqueado, verificar manualmente
+  la orden y posición en DEMO; nunca borrar el diario como método de reintento.
+- Si hay una posición que no pertenece a esta rama, no se toma su control.
+- Las salidas son reduceOnly. Se soporta únicamente modo one-way.
+- system_on=false detiene TODAS las acciones del bot, incluso cierre temporal;
+  las protecciones ya alojadas en Bybit no se cancelan. trend_market=false o
+  status=0 bloquean nuevas entradas, pero permiten gestionar las existentes.
+- No ejecutar dos ramas simultáneamente. Conservar persistence_orders.sqlite3
+  al reiniciar. No compartir credenciales ni subirlas a Git.
+- Se registran señales y solicitudes aceptadas en persistence_events.csv;
+  una solicitud aceptada NO equivale a fill. Consultar Bybit para fills, PnL,
+  funding, hora efectiva de apertura/cierre y motivos de cierre.
+- Excluir de Git *.sqlite3, *.log, .persistence.lock y persistence_events.csv.
+- No usar este código en dinero real. No se han probado peticiones reales
+  de DEMO, latencia, partial fills, límites de cuenta ni SL/TP en el exchange.
+  Revisar al menos un ciclo de entrada, protecciones y salida antes de ampliar.
+
+VALIDACIÓN
+13 pruebas unitarias offline. Comparación offline contra la regla de fase 2:
+25.230 fronteras evaluadas, 540 señales candidatas, 0 discrepancias de lado.
+Replay con reglas de simulación originales: 366 trades, +2002.28 USD,
+53.3% aciertos, PF 1.365, DD realizado 482.14 USD. No es un backtest de API.
+Para reproducir, con los ZIP originales y backtest_optimus_research.py de fase 2:
+PYTHONPATH=/ruta/archivos/nuevos:/ruta/investigacion python /ruta/archivos/nuevos/verify_history.py
+Ejecutar desde carpeta con optimus_history.zip y Optimus.zip. Requiere numpy/pandas.
+El replay conserva cierres forzados entre bloques; la ejecución DEMO no los tiene.
+El modelo no incluye funding, spread, deslizamiento real ni DD no realizado.
+
+HISTÓRICO AMPLIADO (en paralelo, no es requisito para arrancar DEMO)
+python download_optimus_history_extended.py --days 1095
+Descarga 15m, 1h, 4h, 1D de los 27 símbolos por API pública, sin credenciales.
+Salida optimus_history_extended/optimus_history.zip, con CSV y coverage.json.
+Si solo se dispone de menos histórico por listado, no inventa datos.
+Revisar coverage.json; puede haber errores o huecos. La descarga no se ha
+probado contra la API en este entorno. Enviar el ZIP, no credenciales.
+No ajustar parámetros durante la prueba prospectiva. Guardar PnL por ejecución
+con sus timestamps, comisiones y funding para comparar resultados reales DEMO.
