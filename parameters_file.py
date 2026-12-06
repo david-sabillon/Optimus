@@ -22,6 +22,7 @@ def get_parameters(symbol: str) -> SimpleNamespace:
         asset=parameters["asset"],
         crypto=parameters["crypto"],
         status=parameters["status"],
+        direccion=parameters.get("direccion", "alcista"),
         api_key_valeria=parameters["api_key_valeria"],
         api_secret_valeria=parameters["api_secret_valeria"],
         api_key_emily=parameters["api_key_emily"],

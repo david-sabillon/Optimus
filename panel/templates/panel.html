@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimus · Activos</title>
+  <link rel="stylesheet" href="/static/panel.css">
+  <script src="/static/panel.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <a class="brand" href="/">Optimus</a>
+      <nav aria-label="Secciones"><a href="#activos">Activos</a><a href="#ajustes">Configuración</a></nav>
+    </header>
+    <section id="activos" aria-labelledby="assets-title">
+      <div class="section-title">
+        <h1 id="assets-title">Activos</h1>
+        <span>{{ assets|length }} configurados</span>
+      </div>
+      <div class="asset-list">
+        <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span></div>
+        {% for asset in assets %}
+        <article class="asset-row" data-asset>
+          <a class="symbol" href="#config-{{ asset.key }}">{{ asset.symbol }}</a>
+          <form method="post" action="{% url 'update_asset' asset.key 'estado' %}" data-switch-form>
+            {% csrf_token %}
+            <input name="status" type="hidden" value="{% if asset.status == 1 %}0{% else %}1{% endif %}">
+            <button type="submit" class="switch" role="switch" aria-checked="{% if asset.status == 1 %}true{% else %}false{% endif %}" aria-label="Operación de {{ asset.symbol }}"><span></span></button>
+            <span class="switch-label" aria-hidden="true">{% if asset.status == 1 %}Encendido{% else %}Apagado{% endif %}</span>
+          </form>
+          <form method="post" action="{% url 'update_asset' asset.key 'direccion' %}" data-direction-form>
+            {% csrf_token %}
+            <select name="direccion" aria-label="Dirección de {{ asset.symbol }}" {% if asset.status != 1 %}disabled{% endif %}>
+              <option value="alcista" {% if asset.direction == 'alcista' %}selected{% endif %}>Alcista</option>
+              <option value="bajista" {% if asset.direction == 'bajista' %}selected{% endif %}>Bajista</option>
+            </select>
+            <noscript><button type="submit">Guardar</button></noscript>
+          </form>
+        </article>
+        {% empty %}
+        <p class="empty">No hay activos configurados.</p>
+        {% endfor %}
+      </div>
+    </section>
+    <section id="ajustes" aria-labelledby="settings-title">
+      <div class="section-title"><h2 id="settings-title">Configuración adicional</h2></div>
+      <details>
+        <summary>Ajustes globales</summary>
+        <form class="settings-form" method="post" action="{% url 'update_global' %}" data-settings-form>
+          {% csrf_token %}
+          <div class="fields">{{ global_form.as_div }}</div>
+          <button type="submit" class="save">Guardar ajustes globales</button>
+        </form>
+      </details>
+      {% for asset in assets %}
+      <details id="config-{{ asset.key }}">
+        <summary>{{ asset.symbol }}</summary>
+        <form class="settings-form" method="post" action="{% url 'update_asset' asset.key 'ajustes' %}" data-settings-form>
+          {% csrf_token %}
+          <div class="fields">{{ asset.form.as_div }}</div>
+          <button type="submit" class="save">Guardar ajustes</button>
+        </form>
+      </details>
+      {% endfor %}
+    </section>
+    <div id="feedback" role="status" aria-live="polite"></div>
+  </main>
+</body>
+</html>
