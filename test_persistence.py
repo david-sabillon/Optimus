@@ -50,6 +50,44 @@ class Rules(unittest.TestCase):
             self.assertNotIn('stopLoss',req.call_args.args[2])
 
 
+class PositionPagination(unittest.TestCase):
+    def setUp(self):
+        self.api = ValeriaAPI(SimpleNamespace(
+            url='https://api-demo.bybit.com/v5/order/create',
+            url_position='https://api-demo.bybit.com/v5/position/list',
+            api_key_valeria='fake',
+            api_secret_valeria='fake',
+        ))
+        self.flat = {'symbol': 'BTCUSDT', 'positionIdx': 0, 'size': '0', 'side': ''}
+
+    def test_paginated_flat_position(self):
+        pages = [
+            {'list': [self.flat], 'nextPageCursor': 'next'},
+            {'list': [self.flat], 'nextPageCursor': ''},
+        ]
+        with patch.object(self.api, 'request', side_effect=pages) as request:
+            self.assertIsNone(self.api.position('BTCUSDT'))
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args.args[2], {
+            'category': 'linear', 'symbol': 'BTCUSDT', 'cursor': 'next',
+        })
+
+    def test_active_position_on_second_page(self):
+        active = {**self.flat, 'size': '1', 'side': 'Buy'}
+        pages = [
+            {'list': [self.flat], 'nextPageCursor': 'next'},
+            {'list': [active], 'nextPageCursor': ''},
+        ]
+        with patch.object(self.api, 'request', side_effect=pages):
+            self.assertEqual(self.api.position('BTCUSDT'), active)
+
+    def test_repeated_cursor_blocks_position(self):
+        page = {'list': [self.flat], 'nextPageCursor': 'next'}
+        with patch.object(self.api, 'request', side_effect=[page, page]):
+            with self.assertRaisesRegex(APIError, 'cursor repetido'):
+                self.api.position('BTCUSDT')
+
+
 class Lifecycle(unittest.TestCase):
     def test_journal_restart_no_duplicate(self):
         from main import Journal

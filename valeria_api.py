@@ -44,9 +44,23 @@ class ValeriaAPI:
         return payload['result']
 
     def position(self,symbol):
-        result=self.request('GET','/v5/position/list',{'category':'linear','symbol':symbol})
-        rows=result.get('list')
-        if not isinstance(rows,list) or not rows or result.get('nextPageCursor'):
+        params = {'category': 'linear', 'symbol': symbol}
+        rows = []
+        seen_cursors = set()
+        while True:
+            result = self.request('GET', '/v5/position/list', params)
+            page = result.get('list')
+            cursor = result.get('nextPageCursor', '')
+            if not isinstance(page, list) or not isinstance(cursor, str):
+                raise APIError('Posición no verificable: respuesta de paginación inválida')
+            rows.extend(page)
+            if not cursor:
+                break
+            if cursor in seen_cursors:
+                raise APIError('Posición no verificable: cursor repetido')
+            seen_cursors.add(cursor)
+            params = {**params, 'cursor': cursor}
+        if not rows:
             raise APIError('Posición no verificable')
         if any(r.get('symbol') != symbol or int(r.get('positionIdx',-1))!=0 for r in rows):
             raise APIError('Solo modo one-way (positionIdx=0) soportado')
