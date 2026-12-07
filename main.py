@@ -143,7 +143,8 @@ def activacion(symbols):
                         if _long_trend_condition == False and _short_trend_condition == False:
                             message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                        f"Sin señales de activacion (Valeria). Se reinicia el ciclo de comprobacion dentro de cuatro horas.")
-                            print(message)
+                            if parameters.status == 1:
+                                print(message)
                             write_messages(message)
 
         time.sleep(1)
