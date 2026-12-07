@@ -15,8 +15,12 @@ def long_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
             f"Posicion ALCISTA (Valeria): Condiciones de entrada favorables. Se procede con envio de orden.")
         print(message)
         write_messages(message)
-        send_order_to_bybit(symbol, "Buy", parameters.api_key_valeria, parameters.api_secret_valeria,
-                            qty=qty_div, url=parameters.url, stoploss=low, takeprofit=high)
+        sent = send_order_to_bybit(
+            symbol, "Buy", parameters.api_key_valeria, parameters.api_secret_valeria,
+            qty=qty_div, url=parameters.url, stoploss=low, takeprofit=high,
+        )
+        if not sent:
+            return False
         send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
         time.sleep(1)
         return True
@@ -33,8 +37,12 @@ def short_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameter
             f"Posicion BAJISTA (Valeria): Condiciones de entrada favorables. Se procede con envio de orden.")
         print(message)
         write_messages(message)
-        send_order_to_bybit(symbol, "Sell", parameters.api_key_valeria, parameters.api_secret_valeria,
-                            qty=qty_div, url=parameters.url, stoploss=high, takeprofit=low)
+        sent = send_order_to_bybit(
+            symbol, "Sell", parameters.api_key_valeria, parameters.api_secret_valeria,
+            qty=qty_div, url=parameters.url, stoploss=high, takeprofit=low,
+        )
+        if not sent:
+            return False
         send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
         return True
     return False

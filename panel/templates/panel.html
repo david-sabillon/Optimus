@@ -18,10 +18,10 @@
         <h1 id="assets-title">Activos</h1>
         <span>{{ assets|length }} configurados</span>
       </div>
-      <div class="asset-list">
-        <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span></div>
+      <div class="asset-list" data-trade-requests="{% url 'trade_requests' %}">
+        <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span><span>Próximo ciclo</span></div>
         {% for asset in assets %}
-        <article class="asset-row" data-asset>
+        <article class="asset-row" data-asset="{{ asset.key }}">
           <a class="symbol" href="#config-{{ asset.key }}">{{ asset.symbol }}</a>
           <form method="post" action="{% url 'update_asset' asset.key 'estado' %}" data-switch-form>
             {% csrf_token %}
@@ -36,6 +36,11 @@
               <option value="bajista" {% if asset.direction == 'bajista' %}selected{% endif %}>Bajista</option>
             </select>
             <noscript><button type="submit">Guardar</button></noscript>
+          </form>
+          <form method="post" action="{% url 'update_asset' asset.key 'operar' %}" data-trade-form>
+            {% csrf_token %}
+            <input type="hidden" name="trade_now" value="{% if asset.trade_now %}false{% else %}true{% endif %}">
+            <button type="submit" class="trade-button" aria-pressed="{{ asset.trade_now|yesno:'true,false' }}" {% if asset.status != 1 %}disabled{% endif %}>{% if asset.trade_now %}Cancelar solicitud{% else %}Operar ahora{% endif %}</button>
           </form>
         </article>
         {% empty %}

@@ -2,6 +2,8 @@ from types import SimpleNamespace
 import json
 from pathlib import Path
 
+from config_storage import configuration_lock, read_config, write_config
+
 # api_key = Valeria
 # api_key_prime = Emily
 
@@ -23,6 +25,7 @@ def get_parameters(symbol: str) -> SimpleNamespace:
         crypto=parameters["crypto"],
         status=parameters["status"],
         direccion=parameters.get("direccion", "alcista"),
+        trade_now=parameters.get("trade_now") is True,
         api_key_valeria=parameters["api_key_valeria"],
         api_secret_valeria=parameters["api_secret_valeria"],
         api_key_emily=parameters["api_key_emily"],
@@ -36,6 +39,27 @@ def get_parameters(symbol: str) -> SimpleNamespace:
         tg_bot_token=parameters["bot_token"],
         tg_chat_id=parameters["chat_id"]
     )
+
+def consume_trade_now(symbol):
+    """Reserva la solicitud y devuelve su dirección actual, una sola vez."""
+    path = JSON_DIR / f"parameters_{symbol.lower()}.json"
+    with configuration_lock(path.parent):
+        config = read_config(path)
+        if config["status"] != 1 or config.get("trade_now") is not True:
+            return None
+        config["trade_now"] = False
+        write_config(path, config)
+        return config.get("direccion", "alcista")
+
+
+def disable_asset_after_entry(symbol):
+    """Desactiva nuevas entradas y cancela cualquier solicitud pendiente."""
+    path = JSON_DIR / f"parameters_{symbol.lower()}.json"
+    with configuration_lock(path.parent):
+        config = read_config(path)
+        config.update(status=0, trade_now=False)
+        write_config(path, config)
+
 
 def get_global_parameters() -> SimpleNamespace:
     """Parametros que definen el comportamiento general en cada iteracion

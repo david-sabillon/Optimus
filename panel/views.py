@@ -1,10 +1,4 @@
-import json
 import logging
-import os
-from contextlib import contextmanager
-from fcntl import LOCK_EX, flock
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from django import forms
 from django.http import Http404, JsonResponse
@@ -12,6 +6,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 from django.views.csrf import csrf_failure as default_csrf_failure
 
+from config_storage import configuration_lock, read_config, write_config
 from parameters_file import JSON_DIR
 
 DIRECTIONS = [("alcista", "Alcista"), ("bajista", "Bajista")]
@@ -30,6 +25,13 @@ class StatusForm(forms.Form):
 
 class DirectionForm(forms.Form):
     direccion = forms.ChoiceField(choices=DIRECTIONS)
+
+
+class TradeNowForm(forms.Form):
+    trade_now = forms.TypedChoiceField(
+        choices=[("true", "Pendiente"), ("false", "Inactivo")],
+        coerce=lambda value: value == "true",
+    )
 
 
 class AssetSettingsForm(forms.Form):
@@ -52,10 +54,6 @@ class GlobalSettingsForm(forms.Form):
     max_threshold = forms.FloatField(label="Umbral máximo", min_value=0)
 
 
-def read_config(path):
-    return json.loads(path.read_bytes())
-
-
 def asset_paths():
     return {
         path.stem.removeprefix("parameters_"): path
@@ -63,29 +61,13 @@ def asset_paths():
     }
 
 
-@contextmanager
-def configuration_lock():
-    # Keep concurrent read-modify-write requests serialized across server processes.
-    descriptor = os.open(JSON_DIR, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        flock(descriptor, LOCK_EX)
-        yield
-    finally:
-        os.close(descriptor)
-
-
-def write_config(path, config):
-    temporary = None
-    try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
-            temporary = Path(file.name)
-            json.dump(config, file, ensure_ascii=False, indent=4, allow_nan=False)
-            file.write("\n")
-        os.chmod(temporary, path.stat().st_mode & 0o777)
-        temporary.replace(path)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+@require_GET
+def trade_requests(request):
+    states = {}
+    for key, path in asset_paths().items():
+        config = read_config(path)
+        states[key] = {"status": config["status"], "trade_now": config.get("trade_now") is True}
+    return JsonResponse(states, headers={"Cache-Control": "no-store"})
 
 
 @require_GET
@@ -98,6 +80,7 @@ def dashboard(request):
             "symbol": config["symbol"],
             "status": config["status"],
             "direction": config.get("direccion", "alcista"),
+            "trade_now": config.get("trade_now") is True,
             "form": AssetSettingsForm(initial=config, auto_id=f"config_{key}_%s"),
         })
     return render(request, "panel.html", {
@@ -106,16 +89,18 @@ def dashboard(request):
     })
 
 
-def save(request, path, form, *, direction=False):
+def save(request, path, form, *, requires_active=False):
     if not form.is_valid():
         return JsonResponse({"error": " ".join(error for errors in form.errors.values() for error in errors)}, status=400)
 
     try:
-        with configuration_lock():
+        with configuration_lock(path.parent):
             config = read_config(path)
-            if direction and config["status"] != 1:
-                return JsonResponse({"error": "Enciende el activo antes de cambiar la dirección."}, status=409)
+            if requires_active and config["status"] != 1:
+                return JsonResponse({"error": "Enciende el activo antes de cambiar esta opción."}, status=409)
             config.update(form.cleaned_data)
+            if form.cleaned_data.get("status") == 0:
+                config["trade_now"] = False
             write_config(path, config)
     except PermissionError:
         logger.exception("Permisos insuficientes para actualizar %s", path)
@@ -132,11 +117,14 @@ def save(request, path, form, *, direction=False):
 @require_POST
 def update_asset(request, asset, section):
     path = asset_paths().get(asset)
-    forms_by_section = {"estado": StatusForm, "direccion": DirectionForm, "ajustes": AssetSettingsForm}
+    forms_by_section = {
+        "estado": StatusForm, "direccion": DirectionForm,
+        "operar": TradeNowForm, "ajustes": AssetSettingsForm,
+    }
     form_class = forms_by_section.get(section)
     if path is None or form_class is None:
         raise Http404
-    return save(request, path, form_class(request.POST), direction=section == "direccion")
+    return save(request, path, form_class(request.POST), requires_active=section in {"direccion", "operar"})
 
 
 @require_POST

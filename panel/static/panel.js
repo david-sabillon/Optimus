@@ -33,32 +33,73 @@ async function save(form, submitter) {
   }
 }
 
+const assetControls = new Map();
 for (const row of document.querySelectorAll("[data-asset]")) {
   const statusForm = row.querySelector("[data-switch-form]");
   const directionForm = row.querySelector("[data-direction-form]");
   const toggle = statusForm.querySelector("button");
   const select = directionForm.elements.direccion;
+  const tradeForm = row.querySelector("[data-trade-form]");
+  const tradeButton = tradeForm.querySelector("button");
+  const tradeValue = tradeForm.elements.trade_now;
+  const isEnabled = () => toggle.getAttribute("aria-checked") === "true";
+  let version = 0;
+
+  function showStatus(enabled) {
+    toggle.setAttribute("aria-checked", String(enabled));
+    statusForm.elements.status.value = enabled ? "0" : "1";
+    statusForm.querySelector(".switch-label").textContent = enabled ? "Encendido" : "Apagado";
+    select.disabled = tradeButton.disabled = !enabled;
+  }
+
+  function showTradeRequest(pending) {
+    tradeValue.value = pending ? "false" : "true";
+    tradeButton.setAttribute("aria-pressed", String(pending));
+    tradeButton.textContent = pending ? "Cancelar solicitud" : "Operar ahora";
+  }
+
+  assetControls.set(row.dataset.asset, {
+    version: () => version,
+    update(state, previousVersion) {
+      if (toggle.disabled || version !== previousVersion) return;
+      showStatus(state.status === 1);
+      showTradeRequest(state.status === 1 && state.trade_now);
+    },
+  });
+
   statusForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    version++;
     const enabled = statusForm.elements.status.value === "1";
     select.disabled = true;
+    tradeButton.disabled = true;
     if (await save(statusForm, toggle)) {
-      toggle.setAttribute("aria-checked", String(enabled));
-      statusForm.elements.status.value = enabled ? "0" : "1";
-      statusForm.querySelector(".switch-label").textContent = enabled ? "Encendido" : "Apagado";
+      showStatus(enabled);
+      if (!enabled) showTradeRequest(false);
     }
-    select.disabled = toggle.getAttribute("aria-checked") !== "true";
+    select.disabled = tradeButton.disabled = !isEnabled();
   });
 
   let savedDirection = select.value;
   select.addEventListener("change", async () => {
     toggle.disabled = true;
+    tradeButton.disabled = true;
     if (await save(directionForm, select)) {
       savedDirection = select.value;
     } else {
       select.value = savedDirection;
     }
     toggle.disabled = false;
+    tradeButton.disabled = !isEnabled();
+  });
+
+  tradeForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    version++;
+    const pending = tradeValue.value === "true";
+    toggle.disabled = select.disabled = true;
+    if (await save(tradeForm, tradeButton)) showTradeRequest(pending);
+    toggle.disabled = select.disabled = false;
   });
 
   const configLink = row.querySelector(".symbol");
@@ -66,6 +107,21 @@ for (const row of document.querySelectorAll("[data-asset]")) {
     document.getElementById(configLink.hash.slice(1)).open = true;
   });
 }
+
+setInterval(async () => {
+  if (!assetControls.size || document.hidden) return;
+  const versions = new Map(Array.from(assetControls, ([asset, controls]) => [asset, controls.version()]));
+  try {
+    const response = await fetch(document.querySelector("[data-trade-requests]").dataset.tradeRequests);
+    if (!response.ok) return;
+    const states = await response.json();
+    for (const [asset, controls] of assetControls) {
+      if (states[asset]) controls.update(states[asset], versions.get(asset));
+    }
+  } catch {
+    // Keep the last confirmed state until the panel responds again.
+  }
+}, 15000);
 
 for (const form of document.querySelectorAll("[data-settings-form]")) {
   form.addEventListener("submit", (event) => {

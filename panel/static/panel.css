@@ -36,7 +36,7 @@ h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
 .asset-list { overflow: hidden; }
 .asset-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, .65fr) minmax(7rem, .55fr);
+  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, .65fr) minmax(7rem, .55fr) minmax(9rem, .65fr);
   align-items: center;
   gap: .7rem;
   padding: .8rem clamp(.8rem, 3vw, 1.6rem);
@@ -69,6 +69,16 @@ h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
 }
 .switch[aria-checked="true"] { background: #1ca778; border-color: #1ca778; }
 .switch[aria-checked="true"] span { transform: translateX(1.2rem); }
+.trade-button {
+  border: 1px solid #3c5166;
+  border-radius: .55rem;
+  background: #0d1620;
+  color: inherit;
+  padding: .5rem .65rem;
+  min-height: 2.55rem;
+  cursor: pointer;
+}
+.trade-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 button, select, input { font: inherit; }
 button:disabled, select:disabled { opacity: .58; cursor: default; }
 select, input:not([type="checkbox"]):not([type="hidden"]) {
@@ -112,6 +122,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 1.1rem; height: 1.1
 @media (max-width: 40rem) {
   .asset-row { grid-template-columns: minmax(0, 1fr) 3.1rem minmax(6.7rem, .65fr); }
   .switch-label { display: none; }
+  .column-labels span:last-child { display: none; }
+  [data-trade-form] { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .switch, .switch span { transition: none; }

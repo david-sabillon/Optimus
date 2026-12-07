@@ -313,7 +313,7 @@ def is_position_open(symbol, api_key, api_secret, url_position, max_retries=5, w
     """
     Consulta en Bybit si hay una posición abierta para el símbolo dado.
     Devuelve "Buy" o "Sell" si hay posición abierta (size > 0),
-    y False en caso contrario.
+    False si no hay posición y None si falla la comprobación.
     """
     current_time = datetime.now()
 
@@ -382,7 +382,7 @@ def is_position_open(symbol, api_key, api_secret, url_position, max_retries=5, w
                       "No se pudo verificar la posición después de varios intentos.")
     write_messages(position_error)
     print(position_error)
-    return False
+    return None
 
 def get_position_pnl(symbol, api_key, api_secret, url_position, max_retries=5, wait_time=3):
     """Consulta el P/L no realizado de una posición y lo devuelve como entero."""
