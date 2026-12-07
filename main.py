@@ -12,9 +12,14 @@ from trade_conditions import long_trend_condition, short_trend_condition
 
 def activacion(symbols):
     print(f"Iniciando sistema de Trading Optimus")
+    started_at = datetime.now()
+    # Al arrancar fuera del minuto de comprobación, esperamos al próximo ciclo.
+    last_cycle = started_at.replace(minute=0, second=0, microsecond=0) if started_at.minute > 1 else None
     while True:
         current_time = datetime.now()
-        if current_time.minute == 1 and current_time.second == 10:
+        hour = current_time.replace(minute=0, second=0, microsecond=0)
+        if hour != last_cycle and current_time >= hour.replace(minute=1, second=10):
+            last_cycle = hour
             for symbol in symbols:
                 # Se extraen los parametros globales del sistema
                 global_parameters = get_global_parameters()
@@ -27,9 +32,11 @@ def activacion(symbols):
 
                 # Un activo apagado puede tener una posición que todavía hay que gestionar.
                 comprobacion_trend = is_position_open(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
+                position_open = comprobacion_trend in ("Buy", "Sell")
                 four_hour_cycle = current_time.hour in (1, 5, 9, 13, 17, 21)
-                check_entry = parameters.status == 1 and (parameters.trade_now or four_hour_cycle)
-                if comprobacion_trend is None or (comprobacion_trend is False and not check_entry):
+                check_entry = (comprobacion_trend is False and parameters.status == 1
+                               and (parameters.trade_now or four_hour_cycle))
+                if not position_open and not check_entry:
                     continue
 
                 try:
@@ -42,91 +49,29 @@ def activacion(symbols):
                     time.sleep(1)
                     continue
 
-                # Comprobacion cada hora de posiciones abiertas que vayan contra tendencia antes del cierre de la vela
+                if position_open:
+                    # La salida usa la última vela cerrada al completar el bloque de cuatro horas.
+                    exit_candle = penultim_h if four_hour_cycle else last_h
+                    is_long = comprobacion_trend == "Buy"
+                    position_direction = "ALCISTA" if is_long else "BAJISTA"
+                    pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
+                                           parameters.url_position)
+                    message = f"{current_time:%Y-%m-%d %H:%M}: {symbol} Posición {position_direction} (Valeria): "
+                    if exit_candle != int(is_long):
+                        message += f"Señal de salida. Se envía orden de cierre. pnl: {pnl}"
+                        print(message)
+                        write_messages(message)
+                        send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
+                                            parameters.url, parameters.url_position)
+                        send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
+                    else:
+                        message += f"Se mantiene la posición. pnl: {pnl}"
+                        print(message)
+                        write_messages(message)
+                    time.sleep(1)
+                    continue
 
-                # ---------- Comprobacion de la posicion de la instancia primaria trend en 1 hora (Valeria) ----------
-                if not four_hour_cycle:
-                    if comprobacion_trend == "Buy":
-                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
-                                               parameters.url_position)
-                        if last_h == 0:
-                            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Valeria): Vela en desarrollo bajista. Se envia orden de salida de la posicion. pnl: {pnl}")
-                            print(message)
-                            write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url,
-                                                parameters.url_position)
-                            send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                            time.sleep(1)
-
-                        else:
-                            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Valeria): La posicion continua en tendencia alcista. Se reinicia el ciclo de comprobacion dentro de una hora. pnl: {pnl}")
-                            print(message)
-                            write_messages(message)
-                            time.sleep(1)
-
-
-                    elif comprobacion_trend == "Sell":
-                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
-                        if last_h == 1:
-                            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Valeria): Vela en desarrollo alcista. Se envia orden de salida de la posicion. pnl: {pnl}")
-                            print(message)
-                            write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url,
-                                                parameters.url_position)
-                            send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                            time.sleep(1)
-
-                        else:
-                            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Valeria): La posicion continua en tendencia bajista. Se reinicia el ciclo de comprobacion dentro de una hora. pnl: {pnl}")
-                            print(message)
-                            write_messages(message)
-                            time.sleep(1)
-
-                else:
-                    # -------- Comprobacion para la posicion de la instancia primaria Trend en CUATRO HORAS (Valeria) ---------
-                    if comprobacion_trend == "Buy":
-                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
-                                               parameters.url_position)
-                        if penultim_h == 0:
-                            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Valeria): Se produce señal de salida de la posicion. pnl: {pnl}")
-                            print(message)
-                            write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url, parameters.url_position)
-                            send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                            time.sleep(1)
-
-                        else:
-                            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion ALCISTA (Valeria): Activa y sin cambios. Se mantiene la posicion. pnl: {pnl} ")
-                            print(message)
-                            write_messages(message)
-                            time.sleep(1)
-
-                    if comprobacion_trend == "Sell":
-                        pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
-                                               parameters.url_position)
-                        if penultim_h == 1:
-                            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Valeria): Se produce señal de salida de la posicion. pnl: {pnl}")
-                            print(message)
-                            write_messages(message)
-                            send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url, parameters.url_position)
-                            send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                            time.sleep(1)
-
-                        else:
-                            message = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
-                                       f"Posicion BAJISTA (Valeria): Activa y sin cambios. Se mantiene la posicion. pnl: {pnl}")
-                            print(message)
-                            write_messages(message)
-                            time.sleep(1)
-
-                if comprobacion_trend is False and check_entry:
+                if check_entry:
                     direction = parameters.direccion
                     previous, latest = antepenultim_h, penultim_h
                     if parameters.trade_now:

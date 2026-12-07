@@ -225,7 +225,7 @@ def send_close_to_bybit(symbol, api_key, api_secret, url, url_position, max_retr
                 "X-BAPI-RECV-WINDOW": recv_window,
             }
 
-            response = requests.get(url_position, headers=headers, params=params)
+            response = requests.get(url_position, headers=headers, params=params, timeout=15)
 
             if response.status_code != 200:
                 error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error al obtener posición: {response.text}"
@@ -275,7 +275,7 @@ def send_close_to_bybit(symbol, api_key, api_secret, url, url_position, max_retr
 
             headers["X-BAPI-SIGN"] = signature_order  # Actualizar firma
 
-            response_order = requests.post(url_order, headers=headers, data=body_json)
+            response_order = requests.post(url_order, headers=headers, data=body_json, timeout=15)
 
             if response_order.status_code == 200:
                 data_order = response_order.json()
@@ -340,7 +340,7 @@ def is_position_open(symbol, api_key, api_secret, url_position, max_retries=5, w
                 "X-BAPI-RECV-WINDOW": recv_window,
             }
 
-            response = requests.get(url_position, headers=headers, params=params)
+            response = requests.get(url_position, headers=headers, params=params, timeout=15)
 
             if response.status_code != 200:
                 error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error al obtener posición: {response.text}"
@@ -411,7 +411,7 @@ def get_position_pnl(symbol, api_key, api_secret, url_position, max_retries=5, w
                 "X-BAPI-RECV-WINDOW": recv_window,
             }
 
-            response = requests.get(url_position, headers=headers, params=params)
+            response = requests.get(url_position, headers=headers, params=params, timeout=15)
 
             if response.status_code != 200:
                 error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error al obtener P/L: {response.text}"
