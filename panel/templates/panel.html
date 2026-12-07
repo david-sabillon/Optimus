@@ -18,16 +18,21 @@
         <h1 id="assets-title">Activos</h1>
         <span>{{ assets|length }} configurados</span>
       </div>
+      <p class="scanner-status" data-scanner-url="{% url 'scanner_results' %}">{{ scanner_message }}</p>
       <div class="asset-filters" role="group" aria-label="Filtrar activos" hidden>
         <button type="button" data-asset-filter="all" aria-pressed="true">Todos</button>
         <button type="button" data-asset-filter="active" aria-pressed="false">Activos</button>
         <button type="button" data-asset-filter="pending" aria-pressed="false">Operar ahora</button>
+        <button type="button" data-asset-filter="ha-change" aria-pressed="false">Cambios HA 4H</button>
       </div>
       <div class="asset-list" data-trade-requests="{% url 'trade_requests' %}">
         <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span><span>Próximo ciclo</span></div>
         {% for asset in assets %}
-        <article class="asset-row" data-asset="{{ asset.key }}">
-          <a class="symbol" href="#config-{{ asset.key }}">{{ asset.symbol }}</a>
+        <article class="asset-row" data-asset="{{ asset.key }}" data-symbol="{{ asset.symbol }}">
+          <div>
+            <a class="symbol" href="#config-{{ asset.key }}">{{ asset.symbol }}</a>
+            <span class="ha-change" data-ha-change="{{ asset.ha_change }}" {% if not asset.ha_change %}hidden{% endif %}>{% if asset.ha_change %}HA 4H {{ asset.ha_change }}{% endif %}</span>
+          </div>
           <form method="post" action="{% url 'update_asset' asset.key 'estado' %}" data-switch-form>
             {% csrf_token %}
             <input name="status" type="hidden" value="{% if asset.status == 1 %}0{% else %}1{% endif %}">

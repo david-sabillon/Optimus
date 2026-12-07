@@ -36,6 +36,12 @@ async function save(form, submitter) {
 const assetControls = new Map();
 const assetFilters = document.querySelector(".asset-filters");
 const emptyFilter = document.querySelector("#filter-empty");
+const scannerStatus = document.querySelector("[data-scanner-url]");
+const emptyFilterMessages = {
+  active: "No hay activos encendidos.",
+  pending: "No hay solicitudes de Operar ahora pendientes.",
+  "ha-change": "No hay cambios de color HA 4H detectados.",
+};
 let selectedFilter = "all";
 
 function applyAssetFilter() {
@@ -44,11 +50,11 @@ function applyAssetFilter() {
     if (controls.filter(selectedFilter)) visible++;
   }
   emptyFilter.hidden = selectedFilter === "all" || visible > 0;
-  emptyFilter.textContent = emptyFilter.hidden ? "" : selectedFilter === "active"
-    ? "No hay activos encendidos." : "No hay solicitudes de Operar ahora pendientes.";
+  emptyFilter.textContent = emptyFilter.hidden ? "" : emptyFilterMessages[selectedFilter];
 }
 
 for (const row of document.querySelectorAll("[data-asset]")) {
+  const scanBadge = row.querySelector("[data-ha-change]");
   const statusForm = row.querySelector("[data-switch-form]");
   const directionForm = row.querySelector("[data-direction-form]");
   const toggle = statusForm.querySelector("button");
@@ -75,10 +81,21 @@ for (const row of document.querySelectorAll("[data-asset]")) {
   assetControls.set(row.dataset.asset, {
     version: () => version,
     filter(filter) {
-      const visible = filter === "all" || (isEnabled() &&
-        (filter === "active" || tradeButton.getAttribute("aria-pressed") === "true"));
+      const filters = {
+        all: true,
+        active: isEnabled(),
+        pending: isEnabled() && tradeButton.getAttribute("aria-pressed") === "true",
+        "ha-change": !scanBadge.hidden,
+      };
+      const visible = filters[filter];
       row.hidden = !visible;
       return visible;
+    },
+    updateScan(changes) {
+      const direction = changes[row.dataset.symbol];
+      scanBadge.dataset.haChange = direction || "";
+      scanBadge.textContent = direction ? `HA 4H ${direction}` : "";
+      scanBadge.hidden = !direction;
     },
     update(state, previousVersion) {
       if (toggle.disabled || version !== previousVersion) return;
@@ -159,6 +176,24 @@ setInterval(async () => {
     // Keep the last confirmed state until the panel responds again.
   }
 }, 15000);
+
+async function refreshScanner() {
+  try {
+    if (document.hidden) return;
+    const response = await fetch(scannerStatus.dataset.scannerUrl);
+    if (!response.ok) return;
+    const scan = await response.json();
+    scannerStatus.textContent = scan.message;
+    for (const controls of assetControls.values()) controls.updateScan(scan.changes);
+    applyAssetFilter();
+  } catch {
+    // Keep the last confirmed state while the panel is unreachable.
+  } finally {
+    setTimeout(refreshScanner, 15000);
+  }
+}
+
+setTimeout(refreshScanner, 15000);
 
 for (const form of document.querySelectorAll("[data-settings-form]")) {
   form.addEventListener("submit", (event) => {

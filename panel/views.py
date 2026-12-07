@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timezone
 
 from django import forms
 from django.http import Http404, JsonResponse
@@ -8,6 +9,7 @@ from django.views.csrf import csrf_failure as default_csrf_failure
 
 from config_storage import configuration_lock, read_config, write_config
 from parameters_file import JSON_DIR
+from scanner import current_scan
 
 DIRECTIONS = [("alcista", "Alcista"), ("bajista", "Bajista")]
 logger = logging.getLogger(__name__)
@@ -70,14 +72,40 @@ def trade_requests(request):
     return JsonResponse(states, headers={"Cache-Control": "no-store"})
 
 
+def scanner_state():
+    try:
+        scan = current_scan()
+    except (OSError, ValueError, KeyError, TypeError):
+        logger.exception("No se pudo leer el escaneo Heikin Ashi.")
+        return {"changes": {}, "message": "Escáner HA 4H no disponible."}
+    if scan is None:
+        return {"changes": {}, "message": "Pendiente del escaneo HA 4H de esta vela."}
+
+    scanned = scan["total"] - len(scan["failed"])
+    start = datetime.fromtimestamp(scan["started_at"], timezone.utc)
+    end = datetime.fromtimestamp(scan["candle_close"], timezone.utc)
+    return {
+        "changes": scan["changes"],
+        "message": (f"Escaneo HA 4H del {start:%d/%m/%Y a las %H:%M} UTC · "
+                    f"{scanned}/{scan['total']} símbolos analizados · Cierre {end:%H:%M} UTC"),
+    }
+
+
+@require_GET
+def scanner_results(request):
+    return JsonResponse(scanner_state(), headers={"Cache-Control": "no-store"})
+
+
 @require_GET
 def dashboard(request):
+    scan = scanner_state()
     assets = []
     for key, path in asset_paths().items():
         config = read_config(path)
         assets.append({
             "key": key,
             "symbol": config["symbol"],
+            "ha_change": scan["changes"].get(config["symbol"], ""),
             "status": config["status"],
             "direction": config.get("direccion", "alcista"),
             "trade_now": config.get("trade_now") is True,
@@ -85,6 +113,7 @@ def dashboard(request):
         })
     return render(request, "panel.html", {
         "assets": assets,
+        "scanner_message": scan["message"],
         "global_form": GlobalSettingsForm(initial=read_config(JSON_DIR / "global_parameters.json")),
     })
 

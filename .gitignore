@@ -19,3 +19,4 @@ __pycache__/
 
 # Salidas y registros locales
 *.log
+json_parameters/scanner.json

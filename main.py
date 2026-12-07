@@ -7,6 +7,7 @@ from calculations import hanking_ashi_bars
 from bybit_modules import is_position_open, send_close_to_bybit, get_position_pnl
 from miscelaneos import send_telegram_notification, write_messages
 from parameters_file import consume_trade_now, disable_asset, get_parameters, get_global_parameters
+from symbols import SYMBOLS
 from trade_conditions import long_trend_condition, short_trend_condition
 
 
@@ -117,8 +118,5 @@ def activacion(symbols):
 
         time.sleep(1)
 
-# Press the green button in the gutter to run the script..
 if __name__ == '__main__':
-    activacion(['BTCUSDT', 'TSLAUSDT', 'TSMUSDT', 'INTCUSDT', 'HOODUSDT', 'METAUSDT', 'GOOGLUSDT', 'AMZNUSDT', 'SNDKUSDT',
-                'AAPLUSDT', 'PLTRUSDT', 'MSTRUSDT', 'COINUSDT', 'NVDAUSDT', 'CSCOUSDT', 'ORCLUSDT', 'EWYUSDT',
-                'BABAUSDT', 'SPYUSDT', 'SOXLUSDT', 'SPCXUSDT', 'NOKIAUSDT', 'HYUNDAIUSDT', 'XAUUSDT', 'CLUSDT', 'NFLXUSDT', 'ANTUSDT'])
+    activacion(SYMBOLS)
