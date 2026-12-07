@@ -34,6 +34,22 @@ h1 { font-size: clamp(2.1rem, 6vw, 3.6rem); }
 h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
 .asset-list, details { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
 .asset-list { overflow: hidden; }
+.asset-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: .85rem;
+}
+.asset-filters button {
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  padding: .5rem .85rem;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.asset-filters [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.asset-filters[hidden], .asset-row[hidden] { display: none; }
 .asset-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(8.5rem, .65fr) minmax(7rem, .55fr) minmax(9rem, .65fr);

@@ -18,6 +18,11 @@
         <h1 id="assets-title">Activos</h1>
         <span>{{ assets|length }} configurados</span>
       </div>
+      <div class="asset-filters" role="group" aria-label="Filtrar activos" hidden>
+        <button type="button" data-asset-filter="all" aria-pressed="true">Todos</button>
+        <button type="button" data-asset-filter="active" aria-pressed="false">Activos</button>
+        <button type="button" data-asset-filter="pending" aria-pressed="false">Operar ahora</button>
+      </div>
       <div class="asset-list" data-trade-requests="{% url 'trade_requests' %}">
         <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span><span>Próximo ciclo</span></div>
         {% for asset in assets %}
@@ -46,6 +51,7 @@
         {% empty %}
         <p class="empty">No hay activos configurados.</p>
         {% endfor %}
+        <p class="empty" id="filter-empty" role="status" hidden></p>
       </div>
     </section>
     <section id="ajustes" aria-labelledby="settings-title">

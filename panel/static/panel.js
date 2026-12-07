@@ -34,6 +34,20 @@ async function save(form, submitter) {
 }
 
 const assetControls = new Map();
+const assetFilters = document.querySelector(".asset-filters");
+const emptyFilter = document.querySelector("#filter-empty");
+let selectedFilter = "all";
+
+function applyAssetFilter() {
+  let visible = 0;
+  for (const controls of assetControls.values()) {
+    if (controls.filter(selectedFilter)) visible++;
+  }
+  emptyFilter.hidden = selectedFilter === "all" || visible > 0;
+  emptyFilter.textContent = emptyFilter.hidden ? "" : selectedFilter === "active"
+    ? "No hay activos encendidos." : "No hay solicitudes de Operar ahora pendientes.";
+}
+
 for (const row of document.querySelectorAll("[data-asset]")) {
   const statusForm = row.querySelector("[data-switch-form]");
   const directionForm = row.querySelector("[data-direction-form]");
@@ -60,6 +74,12 @@ for (const row of document.querySelectorAll("[data-asset]")) {
 
   assetControls.set(row.dataset.asset, {
     version: () => version,
+    filter(filter) {
+      const visible = filter === "all" || (isEnabled() &&
+        (filter === "active" || tradeButton.getAttribute("aria-pressed") === "true"));
+      row.hidden = !visible;
+      return visible;
+    },
     update(state, previousVersion) {
       if (toggle.disabled || version !== previousVersion) return;
       showStatus(state.status === 1);
@@ -78,6 +98,7 @@ for (const row of document.querySelectorAll("[data-asset]")) {
       if (!enabled) showTradeRequest(false);
     }
     select.disabled = tradeButton.disabled = !isEnabled();
+    applyAssetFilter();
   });
 
   let savedDirection = select.value;
@@ -100,12 +121,27 @@ for (const row of document.querySelectorAll("[data-asset]")) {
     toggle.disabled = select.disabled = true;
     if (await save(tradeForm, tradeButton)) showTradeRequest(pending);
     toggle.disabled = select.disabled = false;
+    applyAssetFilter();
   });
 
   const configLink = row.querySelector(".symbol");
   configLink.addEventListener("click", () => {
     document.getElementById(configLink.hash.slice(1)).open = true;
   });
+}
+
+if (assetControls.size) {
+  assetFilters.hidden = false;
+  const filterButtons = assetFilters.querySelectorAll("[data-asset-filter]");
+  for (const button of filterButtons) {
+    button.addEventListener("click", () => {
+      selectedFilter = button.dataset.assetFilter;
+      for (const option of filterButtons) {
+        option.setAttribute("aria-pressed", String(option === button));
+      }
+      applyAssetFilter();
+    });
+  }
 }
 
 setInterval(async () => {
@@ -118,6 +154,7 @@ setInterval(async () => {
     for (const [asset, controls] of assetControls) {
       if (states[asset]) controls.update(states[asset], versions.get(asset));
     }
+    applyAssetFilter();
   } catch {
     // Keep the last confirmed state until the panel responds again.
   }
