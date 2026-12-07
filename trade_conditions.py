@@ -5,7 +5,7 @@ import time
 
 
 def long_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters, global_parameters):
-    """Funcion para verificar senales alcistas en dias de tendencia (Valeria)"""
+    """Devuelve True si Bybit acepta la compra, False sin señal y None si falla el envío."""
     from calculations import ajustar_qty
     if antepenultim_h == 0 and penultim_h == 1 and parameters.status == 1 and parameters.direccion == "alcista":
         current_time = datetime.now()
@@ -20,14 +20,14 @@ def long_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters
             qty=qty_div, url=parameters.url, stoploss=low, takeprofit=high,
         )
         if not sent:
-            return False
+            return None
         send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
         time.sleep(1)
         return True
     return False
 
 def short_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameters, global_parameters):
-    """Funcion para verificar senales bajistas en dias de tendencia (Valeria)"""
+    """Devuelve True si Bybit acepta la venta, False sin señal y None si falla el envío."""
     from calculations import ajustar_qty
     if antepenultim_h == 1 and penultim_h == 0 and parameters.status == 1 and parameters.direccion == "bajista":
         current_time = datetime.now()
@@ -42,7 +42,7 @@ def short_trend_condition(symbol, last_d, antepenultim_h,  penultim_h, parameter
             qty=qty_div, url=parameters.url, stoploss=high, takeprofit=low,
         )
         if not sent:
-            return False
+            return None
         send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
         return True
     return False

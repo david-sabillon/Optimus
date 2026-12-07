@@ -6,7 +6,7 @@ import requests
 from calculations import hanking_ashi_bars
 from bybit_modules import is_position_open, send_close_to_bybit, get_position_pnl
 from miscelaneos import send_telegram_notification, write_messages
-from parameters_file import consume_trade_now, disable_asset_after_entry, get_parameters, get_global_parameters
+from parameters_file import consume_trade_now, disable_asset, get_parameters, get_global_parameters
 from trade_conditions import long_trend_condition, short_trend_condition
 
 
@@ -141,20 +141,30 @@ def activacion(symbols):
                         previous, latest = penultim_h, last_h
 
                     if direction == "alcista":
-                        entered = long_trend_condition(symbol, last_d, previous, latest, parameters, global_parameters)
+                        entry_condition = long_trend_condition
                     elif direction == "bajista":
-                        entered = short_trend_condition(symbol, last_d, previous, latest, parameters, global_parameters)
+                        entry_condition = short_trend_condition
                     else:
                         continue
 
-                    if entered:
+                    entered = entry_condition(symbol, last_d, previous, latest, parameters, global_parameters)
+                    if four_hour_cycle and parameters.trade_now and entered is False:
+                        entered = entry_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
+
+                    if entered is True or (four_hour_cycle and entered is False):
                         try:
-                            disable_asset_after_entry(symbol)
+                            disable_asset(symbol)
                         except OSError as error:
                             message = (f"{current_time:%Y-%m-%d %H:%M}: {symbol} "
-                                       f"Bybit aceptó la orden, pero no se pudo apagar el activo: {error}")
+                                       f"No se pudo apagar el activo: {error}")
                             print(message)
                             write_messages(message)
+                        else:
+                            if entered is False:
+                                message = (f"{current_time:%Y-%m-%d %H:%M}: {symbol} "
+                                           "Sin señal de entrada en cuatro horas (Valeria). Activo apagado.")
+                                print(message)
+                                write_messages(message)
                     else:
                         message = f"{current_time:%Y-%m-%d %H:%M}: {symbol} Sin orden de entrada aceptada (Valeria)."
                         print(message)

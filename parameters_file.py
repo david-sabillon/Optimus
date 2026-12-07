@@ -52,7 +52,7 @@ def consume_trade_now(symbol):
         return config.get("direccion", "alcista")
 
 
-def disable_asset_after_entry(symbol):
+def disable_asset(symbol):
     """Desactiva nuevas entradas y cancela cualquier solicitud pendiente."""
     path = JSON_DIR / f"parameters_{symbol.lower()}.json"
     with configuration_lock(path.parent):
