@@ -23,7 +23,7 @@ def activacion(symbols):
                 parameters = get_parameters(symbol)
 
                 # Se realiza comprobacion si el simbolo esta marcado como activo en el json
-                if parameters.status == 1 or global_parameters.system_on == True:
+                if parameters.status == 1 and global_parameters.system_on == True:
                     pass
                 else:
                     continue
