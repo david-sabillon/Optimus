@@ -55,11 +55,3 @@ def hanking_ashi_bars(symbol):
         antepenultim_ashi_diaria,
         antepenultim_ashi_hora,
     )
-
-def ajustar_qty(qty):
-    """Divide qty entre 2.5 y ajusta decimales o entero según su tamaño."""
-    resultado = qty / 2.5
-    if resultado < 1:
-        return round(resultado, 3)
-    else:
-        return int(resultado)
