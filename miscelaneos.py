@@ -120,12 +120,12 @@ def thresholds(symbol, qty, max_threshold):
     if qty <= 0:
         raise ValueError("qty debe ser mayor que cero")
 
-    kline_data = get_kline_data(symbol, interval=240, limit=2)
+    kline_data = get_kline_data(symbol, interval=240, limit=1)
     if not kline_data:
         raise ValueError(f"thresholds: No se recibió precio actual para {symbol}")
 
-    # En la respuesta de velas de Bybit, el índice 4 corresponde al cierre.
-    current_price = float(kline_data[1][4])
+    # El campo de cierre de la vela en curso contiene su último precio negociado.
+    current_price = float(kline_data[0][4])
     price_variation = max_loss_profit / qty
 
     high = current_price + price_variation
