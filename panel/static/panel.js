@@ -8,11 +8,20 @@ function notify(message, error = false) {
   feedbackTimeout = setTimeout(() => { feedback.textContent = ""; }, 4500);
 }
 
+async function panelFetch(url, options) {
+  const response = await fetch(url, options);
+  if (response.redirected) {
+    location.replace("/");
+    throw new Error("Sesión caducada.");
+  }
+  return response;
+}
+
 async function save(form, submitter) {
   const values = new FormData(form);
   submitter.disabled = true;
   try {
-    const response = await fetch(form.action, {
+    const response = await panelFetch(form.action, {
       method: "POST",
       body: values,
       headers: { Accept: "application/json" },
@@ -34,6 +43,7 @@ async function save(form, submitter) {
 }
 
 const assetControls = new Map();
+const charts = new Map();
 const assetFilters = document.querySelector(".asset-filters");
 const emptyFilter = document.querySelector("#filter-empty");
 const scannerStatus = document.querySelector("[data-scanner-url]");
@@ -151,7 +161,8 @@ for (const row of document.querySelectorAll("[data-asset]")) {
     applyAssetFilter();
   });
 
-  const configLink = row.querySelector(".symbol");
+  charts.set(row.dataset.symbol, row.querySelector(".symbol"));
+  const configLink = row.querySelector(".config-link");
   configLink.addEventListener("click", () => {
     document.getElementById(configLink.hash.slice(1)).open = true;
   });
@@ -179,7 +190,7 @@ setInterval(async () => {
   if (!assetControls.size || document.hidden) return;
   const versions = new Map(Array.from(assetControls, ([asset, controls]) => [asset, controls.version()]));
   try {
-    const response = await fetch(document.querySelector("[data-trade-requests]").dataset.tradeRequests);
+    const response = await panelFetch(document.querySelector("[data-trade-requests]").dataset.tradeRequests);
     if (!response.ok) return;
     const states = await response.json();
     for (const [asset, controls] of assetControls) {
@@ -197,7 +208,11 @@ function renderHistory(scan) {
   for (const event of scan.history) {
     const row = document.createElement("div");
     row.className = "asset-row history-row";
-    for (const value of [event.symbol, event.date, event.kind, event.direction]) {
+    const chart = charts.get(event.symbol);
+    const symbol = document.createElement("span");
+    symbol.append(chart ? chart.cloneNode(true) : event.symbol);
+    row.append(symbol);
+    for (const value of [event.date, event.kind, event.direction]) {
       const cell = document.createElement("span");
       cell.textContent = value;
       row.append(cell);
@@ -222,7 +237,7 @@ async function refreshScanner() {
   try {
     const url = new URL(scannerStatus.dataset.scannerUrl, location.href);
     if (history) url.searchParams.set("page", page);
-    const response = await fetch(url);
+    const response = await panelFetch(url);
     if (!response.ok) throw new Error();
     const scan = await response.json();
     if (version !== scanVersion) return;

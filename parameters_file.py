@@ -18,6 +18,12 @@ SPRINT_DEFAULTS = {
 }
 
 
+def tradingview_url(symbol, configured=None):
+    if isinstance(configured, str) and configured.startswith("https://es.tradingview.com/chart/"):
+        return configured
+    return f"https://es.tradingview.com/chart/E2jFEIh7/?symbol=BYBIT%3A{symbol}.P"
+
+
 def get_parameters(symbol: str) -> SimpleNamespace:
     """Lee los parámetros del JSON correspondiente al símbolo.
 
@@ -30,6 +36,7 @@ def get_parameters(symbol: str) -> SimpleNamespace:
 
     return SimpleNamespace(
         symbol=parameters["symbol"],
+        url_tradingview=tradingview_url(parameters["symbol"], parameters.get("url_tradingview")),
         asset=parameters["asset"],
         crypto=parameters["crypto"],
         status=parameters["status"],

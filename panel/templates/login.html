@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimus · Iniciar sesión</title>
+  <link rel="stylesheet" href="/static/panel.css">
+</head>
+<body>
+  <main class="login">
+    <h1>Optimus</h1>
+    <form method="post" class="asset-list settings-form">
+      {% csrf_token %}
+      <h2>Iniciar sesión</h2>
+      {% if form.errors %}<p role="alert">Usuario o contraseña incorrectos.</p>{% endif %}
+      <div class="fields">
+        <div><label for="id_username">Usuario</label>{{ form.username }}</div>
+        <div><label for="id_password">Contraseña</label>{{ form.password }}</div>
+      </div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="save">Entrar</button>
+    </form>
+  </main>
+</body>
+</html>

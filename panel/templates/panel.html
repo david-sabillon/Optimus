@@ -11,7 +11,9 @@
   <main>
     <header class="masthead">
       <a class="brand" href="/">Optimus</a>
-      <nav aria-label="Secciones"><a href="#activos">Activos</a><a href="#ajustes">Configuración</a></nav>
+      <nav aria-label="Secciones"><a href="#activos">Activos</a><a href="#ajustes">Configuración</a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="logout">Salir</button></form>
+      </nav>
     </header>
     <section id="activos" aria-labelledby="assets-title">
       <div class="section-title">
@@ -43,7 +45,8 @@
         {% for asset in assets %}
         <article class="asset-row" data-asset="{{ asset.key }}" data-symbol="{{ asset.symbol }}">
           <div>
-            <a class="symbol" href="#config-{{ asset.key }}">{{ asset.symbol }}</a>
+            <a class="symbol" href="{{ asset.chart }}" target="_blank" rel="noopener noreferrer" title="Abrir en TradingView">{{ asset.symbol }} ↗</a>
+            <a class="config-link" href="#config-{{ asset.key }}">Ajustes</a>
             <span class="signal" data-phase="{{ asset.signal.phase }}" data-direction="{{ asset.signal.direction }}" {% if not asset.signal %}hidden{% endif %}>{{ asset.signal.label }}</span>
           </div>
           <form method="post" action="{% url 'update_asset' asset.key 'estado' %}" data-switch-form>

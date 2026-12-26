@@ -7,11 +7,12 @@ from zoneinfo import ZoneInfo
 from django import forms
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from django.views.csrf import csrf_failure as default_csrf_failure
 
 from config_storage import configuration_lock, read_config, write_config
-from parameters_file import JSON_DIR, SPRINT_DEFAULTS
+from parameters_file import JSON_DIR, SPRINT_DEFAULTS, tradingview_url
 from scanner import snapshot
 
 DIRECTIONS = [("alcista", "Alcista"), ("bajista", "Bajista")]
@@ -112,6 +113,7 @@ def scanner_results(request):
     return JsonResponse(scanner_state(page), headers={"Cache-Control": "no-store"})
 
 
+@never_cache
 @require_GET
 def dashboard(request):
     scan = scanner_state()
@@ -121,6 +123,7 @@ def dashboard(request):
         assets.append({
             "key": key,
             "symbol": config["symbol"],
+            "chart": tradingview_url(config["symbol"], config.get("url_tradingview")),
             "signal": scan["signals"].get(config["symbol"]),
             "status": config["status"],
             "direction": config.get("direccion", "alcista"),
