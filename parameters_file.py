@@ -9,6 +9,15 @@ from config_storage import configuration_lock, read_config, write_config
 
 JSON_DIR = Path(__file__).parent / "json_parameters"
 
+
+SPRINT_DEFAULTS = {
+    "sprint_candles": 4,
+    "sprint_atr_period": 14,
+    "sprint_atr_multiple": 2.0,
+    "sprint_wick_pct": 50.0,
+}
+
+
 def get_parameters(symbol: str) -> SimpleNamespace:
     """Lee los parámetros del JSON correspondiente al símbolo.
 
@@ -73,6 +82,7 @@ def get_global_parameters() -> SimpleNamespace:
         range_market=parameters["range_market"],
         system_on=parameters["system_on"],
         pnl_nr=parameters["pnl_nr"],
-        max_threshold=parameters["max_threshold"]
+        max_threshold=parameters["max_threshold"],
+        **{key: parameters.get(key, default) for key, default in SPRINT_DEFAULTS.items()},
     )
 

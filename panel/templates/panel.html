@@ -23,7 +23,20 @@
         <button type="button" data-asset-filter="all" aria-pressed="true">Todos</button>
         <button type="button" data-asset-filter="active" aria-pressed="false">Activos</button>
         <button type="button" data-asset-filter="pending" aria-pressed="false">Operar ahora</button>
-        <button type="button" data-asset-filter="ha-change" aria-pressed="false">Cambios HA 4H</button>
+        <button type="button" data-asset-filter="sprint" aria-pressed="false">Patrón Sprint</button>
+        <button type="button" data-asset-filter="history" aria-pressed="false">Historial de señales</button>
+      </div>
+      <div id="history" hidden>
+        <div class="asset-list">
+          <div class="asset-row history-row column-labels"><span>Activo</span><span>Fecha y hora (Madrid)</span><span>Señal</span><span>Dirección esperada</span></div>
+          <div id="history-events"></div>
+          <p class="empty" id="history-empty" role="status">Cargando historial…</p>
+        </div>
+        <div class="asset-filters history-pages">
+          <button type="button" id="previous-page" disabled>Anterior</button>
+          <span id="page-number"></span>
+          <button type="button" id="next-page" disabled>Siguiente</button>
+        </div>
       </div>
       <div class="asset-list" data-trade-requests="{% url 'trade_requests' %}">
         <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span><span>Próximo ciclo</span></div>
@@ -31,7 +44,7 @@
         <article class="asset-row" data-asset="{{ asset.key }}" data-symbol="{{ asset.symbol }}">
           <div>
             <a class="symbol" href="#config-{{ asset.key }}">{{ asset.symbol }}</a>
-            <span class="ha-change" data-ha-change="{{ asset.ha_change }}" {% if not asset.ha_change %}hidden{% endif %}>{% if asset.ha_change %}HA 4H {{ asset.ha_change }}{% endif %}</span>
+            <span class="signal" data-phase="{{ asset.signal.phase }}" data-direction="{{ asset.signal.direction }}" {% if not asset.signal %}hidden{% endif %}>{{ asset.signal.label }}</span>
           </div>
           <form method="post" action="{% url 'update_asset' asset.key 'estado' %}" data-switch-form>
             {% csrf_token %}

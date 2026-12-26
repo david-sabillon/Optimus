@@ -69,13 +69,17 @@ def asset_sentiment(symbol, max_retries=5, wait_time=5):
             time.sleep(wait_time)
 
 def send_telegram_notification(message, tg_bot_token, tg_chat_id):
-    bot_token = tg_bot_token
-    chat_id = tg_chat_id
-    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    url = f"https://api.telegram.org/bot{tg_bot_token}/sendMessage"
     try:
-        requests.post(url, data={'chat_id': chat_id, 'text': message}, timeout=15)
-    except Exception as e:
-        print(f"Error al enviar mensaje a Telegram: {e}")
+        response = requests.post(url, data={'chat_id': tg_chat_id, 'text': message}, timeout=15)
+        if response.ok and response.json().get("ok") is True:
+            return True
+        reason = f"HTTP {response.status_code}"
+    except (requests.RequestException, ValueError) as error:
+        # La URL de la excepción puede incluir el token del bot.
+        reason = type(error).__name__
+    print(f"Telegram no confirmó el envío ({reason}).")
+    return False
 
 def write_messages(messages):
     # 1. Obtenemos la ruta del archivo que se está ejecutando

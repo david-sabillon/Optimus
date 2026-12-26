@@ -37,14 +37,23 @@ const assetControls = new Map();
 const assetFilters = document.querySelector(".asset-filters");
 const emptyFilter = document.querySelector("#filter-empty");
 const scannerStatus = document.querySelector("[data-scanner-url]");
+const assetList = document.querySelector("[data-trade-requests]");
+const historyPanel = document.querySelector("#history");
+const previousPage = document.querySelector("#previous-page");
+const nextPage = document.querySelector("#next-page");
+let page = 1;
+let scanVersion = 0;
 const emptyFilterMessages = {
   active: "No hay activos encendidos.",
-  pending: "No hay solicitudes de Operar ahora pendientes.",
-  "ha-change": "No hay cambios de color HA 4H detectados.",
+  pending: "No hay señales a,b,c activas.",
+  sprint: "No hay patrones a,b en espera de una vela contraria.",
 };
 let selectedFilter = "all";
 
 function applyAssetFilter() {
+  historyPanel.hidden = selectedFilter !== "history";
+  assetList.hidden = !historyPanel.hidden;
+  if (assetList.hidden) return;
   let visible = 0;
   for (const controls of assetControls.values()) {
     if (controls.filter(selectedFilter)) visible++;
@@ -54,7 +63,7 @@ function applyAssetFilter() {
 }
 
 for (const row of document.querySelectorAll("[data-asset]")) {
-  const scanBadge = row.querySelector("[data-ha-change]");
+  const scanBadge = row.querySelector("[data-phase]");
   const statusForm = row.querySelector("[data-switch-form]");
   const directionForm = row.querySelector("[data-direction-form]");
   const toggle = statusForm.querySelector("button");
@@ -84,18 +93,19 @@ for (const row of document.querySelectorAll("[data-asset]")) {
       const filters = {
         all: true,
         active: isEnabled(),
-        pending: isEnabled() && tradeButton.getAttribute("aria-pressed") === "true",
-        "ha-change": !scanBadge.hidden,
+        pending: ["live", "closed"].includes(scanBadge.dataset.phase),
+        sprint: scanBadge.dataset.phase === "watch",
       };
       const visible = filters[filter];
       row.hidden = !visible;
       return visible;
     },
-    updateScan(changes) {
-      const direction = changes[row.dataset.symbol];
-      scanBadge.dataset.haChange = direction || "";
-      scanBadge.textContent = direction ? `HA 4H ${direction}` : "";
-      scanBadge.hidden = !direction;
+    updateScan(signals) {
+      const signal = signals[row.dataset.symbol];
+      scanBadge.dataset.phase = signal?.phase || "";
+      scanBadge.dataset.direction = signal?.direction || "";
+      scanBadge.textContent = signal?.label || "";
+      scanBadge.hidden = !signal;
     },
     update(state, previousVersion) {
       if (toggle.disabled || version !== previousVersion) return;
@@ -147,12 +157,16 @@ for (const row of document.querySelectorAll("[data-asset]")) {
   });
 }
 
-if (assetControls.size) {
+{
   assetFilters.hidden = false;
   const filterButtons = assetFilters.querySelectorAll("[data-asset-filter]");
   for (const button of filterButtons) {
     button.addEventListener("click", () => {
       selectedFilter = button.dataset.assetFilter;
+      if (selectedFilter === "history") {
+        page = 1;
+        refreshScanner();
+      }
       for (const option of filterButtons) {
         option.setAttribute("aria-pressed", String(option === button));
       }
@@ -177,23 +191,51 @@ setInterval(async () => {
   }
 }, 15000);
 
+function renderHistory(scan) {
+  const events = document.querySelector("#history-events");
+  events.replaceChildren();
+  for (const event of scan.history) {
+    const row = document.createElement("div");
+    row.className = "asset-row history-row";
+    for (const value of [event.symbol, event.date, event.kind, event.direction]) {
+      const cell = document.createElement("span");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    events.append(row);
+  }
+  const empty = document.querySelector("#history-empty");
+  empty.hidden = scan.history.length > 0;
+  empty.textContent = "No hay señales registradas.";
+  previousPage.disabled = page === 1;
+  nextPage.disabled = !scan.more;
+  document.querySelector("#page-number").textContent = `Página ${page}`;
+}
+
+previousPage.addEventListener("click", () => { page--; refreshScanner(); });
+nextPage.addEventListener("click", () => { page++; refreshScanner(); });
+
 async function refreshScanner() {
+  if (document.hidden) return;
+  const version = ++scanVersion;
+  const history = selectedFilter === "history";
   try {
-    if (document.hidden) return;
-    const response = await fetch(scannerStatus.dataset.scannerUrl);
-    if (!response.ok) return;
+    const url = new URL(scannerStatus.dataset.scannerUrl, location.href);
+    if (history) url.searchParams.set("page", page);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error();
     const scan = await response.json();
+    if (version !== scanVersion) return;
     scannerStatus.textContent = scan.message;
-    for (const controls of assetControls.values()) controls.updateScan(scan.changes);
+    for (const controls of assetControls.values()) controls.updateScan(scan.signals);
+    if (history) renderHistory(scan);
     applyAssetFilter();
   } catch {
-    // Keep the last confirmed state while the panel is unreachable.
-  } finally {
-    setTimeout(refreshScanner, 15000);
+    scannerStatus.textContent = "No se pudo actualizar el seguimiento Sprint.";
   }
 }
 
-setTimeout(refreshScanner, 15000);
+setInterval(refreshScanner, 15000);
 
 for (const form of document.querySelectorAll("[data-settings-form]")) {
   form.addEventListener("submit", (event) => {

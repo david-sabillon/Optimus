@@ -1,108 +1,135 @@
-"""Escáner independiente de giros provisionales Heikin Ashi de cuatro horas."""
+"""Seguimiento Sprint compartido entre el ciclo de main y el panel."""
 
-import argparse
-import logging
-from datetime import datetime, timezone
+import sqlite3
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
 
-import requests
-
-from bybit_modules import get_kline_data
-from calculations import HISTORICAL_CANDLES, heikin_ashi_bodies
-from config_storage import configuration_lock, read_config, write_config
+from calculations import CANDLE_SECONDS
 from parameters_file import JSON_DIR
-from symbols import SYMBOLS
+from trade_conditions import sprint_direction
 
-CANDLE_SECONDS = 4 * 60 * 60
-SCAN_LEAD_SECONDS = 30 * 60
-SCAN_PATH = JSON_DIR / "scanner.json"
-logger = logging.getLogger(__name__)
+DB_PATH = JSON_DIR / "sprint.sqlite3"
 
 
-def current_timestamp():
-    return int(datetime.now(timezone.utc).timestamp())
+@dataclass(frozen=True)
+class Signal:
+    direction: str
+    closed: bool
+    notify: bool
 
 
-def candle_start(timestamp):
-    return timestamp - timestamp % CANDLE_SECONDS
+@contextmanager
+def database():
+    with closing(sqlite3.connect(DB_PATH)) as db:
+        db.row_factory = sqlite3.Row
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS patterns (
+                symbol TEXT NOT NULL,
+                tail INTEGER NOT NULL,
+                direction TEXT NOT NULL,
+                detected INTEGER NOT NULL,
+                activated INTEGER,
+                phase TEXT NOT NULL,
+                checked INTEGER NOT NULL,
+                PRIMARY KEY (symbol, tail)
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS monitoring
+                ON patterns(symbol) WHERE phase != 'done';
+        """)
+        yield db
 
 
-def read_scan():
-    try:
-        return read_config(SCAN_PATH)
-    except FileNotFoundError:
+def monitored_symbols(db):
+    return {row["symbol"] for row in db.execute("SELECT symbol FROM patterns WHERE phase != 'done'")}
+
+
+def evaluate(db, symbol, bars, now, settings, *, full_scan):
+    """Actualiza A,B y C en una transacción. Solo la primera C reserva el aviso."""
+    live = bars[-1]
+    closed = bars[:-1]
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        pattern = db.execute(
+            "SELECT * FROM patterns WHERE symbol = ? AND phase != 'done'", (symbol,)
+        ).fetchone()
+        if pattern and pattern["checked"] > now:
+            return None
+
+        if pattern and pattern["phase"] == "closed":
+            # Una confirmación cerrada se puede seleccionar durante el siguiente bloque 4H.
+            if pattern["checked"] >= live.start:
+                return Signal(pattern["direction"], closed=True, notify=False)
+            finish(db, symbol)
+            pattern = None
+
+        if pattern:
+            # Tras una interrupción, no ejecutar una confirmación que ya quedó atrás.
+            missed = pattern["checked"] < bars[0].start or any(
+                bar.start > pattern["tail"] and bar.color == pattern["direction"]
+                for bar in closed[:-1] if bar.start + CANDLE_SECONDS > pattern["checked"]
+            )
+            if missed:
+                finish(db, symbol)
+                pattern = None
+
+        if not pattern:
+            direction = sprint_direction(closed, settings) if full_scan else None
+            if not direction:
+                return None
+            tail = closed[-1].start
+            inserted = db.execute("""
+                INSERT OR IGNORE INTO patterns(symbol, tail, direction, detected, phase, checked)
+                VALUES (?, ?, ?, ?, 'watch', ?)
+            """, (symbol, tail, direction, now, now))
+            if not inserted.rowcount:
+                return None
+        else:
+            tail, direction = pattern["tail"], pattern["direction"]
+
+        if closed[-1].start > tail and closed[-1].color == direction:
+            phase = "closed"
+        elif live.start > tail and live.color == direction:
+            phase = "live"
+        else:
+            phase = "watch"
+
+        active = phase != "watch"
+        notify = active and (not pattern or pattern["activated"] is None)
+        db.execute("""
+            UPDATE patterns SET phase = ?, checked = ?, activated = COALESCE(activated, ?)
+            WHERE symbol = ? AND tail = ?
+        """, (phase, now, now if active else None, symbol, tail))
+        if active:
+            return Signal(direction, closed=phase == "closed", notify=notify)
         return None
 
 
-def current_scan():
-    scan = read_scan()
-    if scan and scan["candle_start"] == candle_start(current_timestamp()):
-        return scan
-    return None
+def finish(db, symbol):
+    db.execute("UPDATE patterns SET phase = 'done' WHERE symbol = ? AND phase != 'done'", (symbol,))
 
 
-def detect_change(candles, start):
-    starts = sorted(int(candle[0]) for candle in candles)
-    if len(starts) < 3 or starts[-2:] != [(start - CANDLE_SECONDS) * 1000, start * 1000]:
-        raise ValueError("Faltan velas consecutivas correspondientes al ciclo de cuatro horas.")
-
-    (closed_open, closed_close), (live_open, live_close) = heikin_ashi_bodies(candles)[-2:]
-    if closed_close < closed_open and live_close > live_open:
-        return "alcista"
-    if closed_close > closed_open and live_close < live_open:
-        return "bajista"
-    return None
-
-
-def scan_market(*, scheduled=False):
-    started_at = current_timestamp()
-    start = candle_start(started_at)
-    close_at = start + CANDLE_SECONDS
-    if scheduled and not 0 <= started_at - (close_at - SCAN_LEAD_SECONDS) < 60:
-        return 0
-
-    changes = {}
-    failed = []
-    for symbol in SYMBOLS:
-        if current_timestamp() >= close_at:
-            break
-        try:
-            candles = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES,
-                                     max_retries=2)
-            direction = detect_change(candles, start)
-        except (ValueError, RuntimeError, requests.RequestException) as error:
-            logger.warning("%s: %s", symbol, error)
-            failed.append(symbol)
-            continue
-        if direction:
-            changes[symbol] = direction
-
-    with configuration_lock(SCAN_PATH.parent):
-        completed_at = current_timestamp()
-        if completed_at >= close_at:
-            logger.error("La vela cerró durante el escaneo.")
-            return 1
-        previous = read_scan()
-        if previous and previous["started_at"] > started_at:
-            return 0
-        write_config(SCAN_PATH, {
-            "started_at": started_at,
-            "completed_at": completed_at,
-            "candle_start": start,
-            "candle_close": close_at,
-            "changes": changes,
-            "failed": failed,
-            "total": len(SYMBOLS),
-        }, create_mode=0o644)
-
-    logger.info("%d cambios Heikin Ashi 4H · %d de %d símbolos analizados.",
-                len(changes), len(SYMBOLS) - len(failed), len(SYMBOLS))
-    return int(bool(failed))
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scheduled", action="store_true",
-                        help="Ejecutar solo en el minuto que comienza 30 minutos antes del cierre 4H.")
-    args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    raise SystemExit(scan_market(scheduled=args.scheduled))
+def snapshot(now, page=None):
+    if not DB_PATH.exists():
+        return {}, [], False
+    with closing(sqlite3.connect(f"{DB_PATH.as_uri()}?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        start = now - now % CANDLE_SECONDS
+        signals = {}
+        for row in db.execute("SELECT * FROM patterns WHERE phase != 'done'"):
+            phase = row["phase"]
+            if row["checked"] < start:
+                if phase == "closed":
+                    continue
+                phase = "watch"
+            signals[row["symbol"]] = {"phase": phase, "direction": row["direction"]}
+        if page is None:
+            return signals, [], False
+        page_size = 50
+        history = [dict(row) for row in db.execute("""
+            SELECT symbol, detected AS event_time, 'a,b' AS kind, direction FROM patterns
+            UNION ALL
+            SELECT symbol, activated, 'a,b,c', direction FROM patterns WHERE activated IS NOT NULL
+            ORDER BY event_time DESC, kind DESC, symbol
+            LIMIT ? OFFSET ?
+        """, (page_size + 1, (page - 1) * page_size))]
+        return signals, history[:page_size], len(history) > page_size

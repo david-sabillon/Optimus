@@ -1,122 +1,100 @@
 from datetime import datetime
+import sqlite3
 import time
-import requests
 
-# Modulos locales
-from calculations import hanking_ashi_bars
-from bybit_modules import is_position_open, send_close_to_bybit, get_position_pnl
+from bybit_modules import get_kline_data, is_position_open, send_close_to_bybit, get_position_pnl
+from calculations import CANDLE_SECONDS, HISTORICAL_CANDLES, heikin_ashi
 from miscelaneos import send_telegram_notification, write_messages
 from parameters_file import consume_trade_now, disable_asset, get_parameters, get_global_parameters
+from scanner import database, evaluate, monitored_symbols
 from symbols import SYMBOLS
-from trade_conditions import long_trend_condition, short_trend_condition
+from trade_conditions import enter_position
+
+
+def log(message):
+    print(message)
+    write_messages(message)
+
+
+def check_exit(symbol, side, closed, params):
+    pnl = get_position_pnl(symbol, params.api_key_valeria, params.api_secret_valeria, params.url_position)
+    opposite = "bajista" if side == "Buy" else "alcista"
+    message = f"{datetime.now():%Y-%m-%d %H:%M}: {symbol} Posición {side} (Valeria), pnl: {pnl}."
+    if closed.color != opposite:
+        log(f"{message} Se mantiene la posición.")
+        return
+    message += f" Señal de salida por vela HA 4H {opposite} cerrada."
+    log(message)
+    send_close_to_bybit(symbol, params.api_key_valeria, params.api_secret_valeria,
+                        params.url, params.url_position)
+    send_telegram_notification(message, params.tg_bot_token, params.tg_chat_id)
+
+
+def check_symbol(db, symbol, now, settings, full_scan):
+    params = get_parameters(symbol)
+    data = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES, max_retries=2)
+    bars = heikin_ashi(data, now - now % CANDLE_SECONDS)
+
+    # Las salidas son independientes de la detección y del estado de las entradas.
+    side = None
+    if full_scan or (params.status == 1 and params.trade_now):
+        side = is_position_open(symbol, params.api_key_valeria, params.api_secret_valeria, params.url_position)
+        if full_scan and side in ("Buy", "Sell"):
+            check_exit(symbol, side, bars[-2], params)
+
+    signal = evaluate(db, symbol, bars, now, settings, full_scan=full_scan)
+    if signal and signal.notify:
+        message = (f"{symbol} · Señal Sprint a,b,c {signal.direction} en HA 4H. "
+                   "Disponible en Operar ahora.")
+        delivered = send_telegram_notification(message, params.tg_bot_token, params.tg_chat_id)
+        log(message if delivered else f"{message} Telegram no confirmó el envío.")
+
+    # La vigilancia no requiere encender el activo. Entre cierres solo se consulta
+    # la posición si hay una solicitud explícita para una posible entrada.
+    if params.status != 1 or side is not False:
+        return
+    if params.trade_now:
+        params.direccion = consume_trade_now(symbol)
+        if params.direccion is None:
+            return
+
+    if signal and (params.trade_now or signal.closed) and signal.direction == params.direccion:
+        if enter_position(symbol, signal.direction, params, settings):
+            disable_asset(symbol)
+    elif full_scan:
+        disable_asset(symbol)
+        log(f"{symbol} Sin señal Sprint en la dirección seleccionada al cierre de 4H. Activo apagado.")
+
+
+def run_cycle(db, symbols, now):
+    # Las velas de Bybit se alinean con UTC, también durante el horario de verano.
+    full_scan = (now // 3600) % 4 == 0
+    monitored = None if full_scan else monitored_symbols(db)
+    for symbol in symbols:
+        if monitored is not None and symbol not in monitored:
+            continue
+        try:
+            settings = get_global_parameters()
+            if settings.system_on:
+                check_symbol(db, symbol, now, settings, full_scan)
+        except (ValueError, TypeError, IndexError, KeyError, OSError, RuntimeError,
+                sqlite3.Error) as error:
+            log(f"{datetime.fromtimestamp(now):%Y-%m-%d %H:%M}: Error al procesar {symbol}: {error}")
 
 
 def activacion(symbols):
-    print(f"Iniciando sistema de Trading Optimus")
-    started_at = datetime.now()
-    # Al arrancar fuera del minuto de comprobación, esperamos al próximo ciclo.
-    last_cycle = started_at.replace(minute=0, second=0, microsecond=0) if started_at.minute > 1 else None
-    while True:
-        current_time = datetime.now()
-        hour = current_time.replace(minute=0, second=0, microsecond=0)
-        if hour != last_cycle and current_time >= hour.replace(minute=1, second=10):
-            last_cycle = hour
-            for symbol in symbols:
-                # Se extraen los parametros globales del sistema
-                global_parameters = get_global_parameters()
+    print("Iniciando sistema de Trading Optimus")
+    started = int(time.time())
+    last_hour = started // 3600 if started % 3600 >= 120 else None
+    with database() as db:
+        while True:
+            now = int(time.time())
+            hour, elapsed = divmod(now, 3600)
+            if hour != last_hour and elapsed >= 70:
+                last_hour = hour
+                run_cycle(db, symbols, now)
+            time.sleep(1)
 
-                # Se extrae los parametros segun que simbolo se itera
-                parameters = get_parameters(symbol)
-
-                if not global_parameters.system_on:
-                    continue
-
-                # Un activo apagado puede tener una posición que todavía hay que gestionar.
-                comprobacion_trend = is_position_open(symbol, parameters.api_key_valeria, parameters.api_secret_valeria, parameters.url_position)
-                position_open = comprobacion_trend in ("Buy", "Sell")
-                four_hour_cycle = current_time.hour in (1, 5, 9, 13, 17, 21)
-                check_entry = (comprobacion_trend is False and parameters.status == 1
-                               and (parameters.trade_now or four_hour_cycle))
-                if not position_open and not check_entry:
-                    continue
-
-                try:
-                    last_d, last_h, _, penultim_h, _, antepenultim_h = hanking_ashi_bars(symbol)
-                except (ValueError, RuntimeError, requests.RequestException) as error:
-                    message = (f"{current_time:%Y-%m-%d %H:%M}: no se evaluarán señales de "
-                               f"{symbol} en este ciclo: {error}")
-                    print(message)
-                    write_messages(message)
-                    time.sleep(1)
-                    continue
-
-                if position_open:
-                    # La salida usa la última vela cerrada al completar el bloque de cuatro horas.
-                    exit_candle = penultim_h if four_hour_cycle else last_h
-                    is_long = comprobacion_trend == "Buy"
-                    position_direction = "ALCISTA" if is_long else "BAJISTA"
-                    pnl = get_position_pnl(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
-                                           parameters.url_position)
-                    message = f"{current_time:%Y-%m-%d %H:%M}: {symbol} Posición {position_direction} (Valeria): "
-                    if exit_candle != int(is_long):
-                        message += f"Señal de salida. Se envía orden de cierre. pnl: {pnl}"
-                        print(message)
-                        write_messages(message)
-                        send_close_to_bybit(symbol, parameters.api_key_valeria, parameters.api_secret_valeria,
-                                            parameters.url, parameters.url_position)
-                        send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
-                    else:
-                        message += f"Se mantiene la posición. pnl: {pnl}"
-                        print(message)
-                        write_messages(message)
-                    time.sleep(1)
-                    continue
-
-                if check_entry:
-                    direction = parameters.direccion
-                    previous, latest = antepenultim_h, penultim_h
-                    if parameters.trade_now:
-                        try:
-                            direction = consume_trade_now(symbol)
-                        except OSError as error:
-                            message = f"{current_time:%Y-%m-%d %H:%M}: no se pudo consumir trade_now de {symbol}: {error}"
-                            print(message)
-                            write_messages(message)
-                            continue
-                        parameters.direccion = direction
-                        previous, latest = penultim_h, last_h
-
-                    if direction == "alcista":
-                        entry_condition = long_trend_condition
-                    elif direction == "bajista":
-                        entry_condition = short_trend_condition
-                    else:
-                        continue
-
-                    entered = entry_condition(symbol, last_d, previous, latest, parameters, global_parameters)
-                    if four_hour_cycle and parameters.trade_now and entered is False:
-                        entered = entry_condition(symbol, last_d, antepenultim_h, penultim_h, parameters, global_parameters)
-
-                    if entered is True or (four_hour_cycle and entered is False):
-                        try:
-                            disable_asset(symbol)
-                        except OSError as error:
-                            message = (f"{current_time:%Y-%m-%d %H:%M}: {symbol} "
-                                       f"No se pudo apagar el activo: {error}")
-                            print(message)
-                            write_messages(message)
-                        else:
-                            if entered is False:
-                                message = (f"{current_time:%Y-%m-%d %H:%M}: {symbol} "
-                                           "Sin señal de entrada en cuatro horas (Valeria). Activo apagado.")
-                                print(message)
-                                write_messages(message)
-                    else:
-                        message = f"{current_time:%Y-%m-%d %H:%M}: {symbol} Sin orden de entrada aceptada (Valeria)."
-                        print(message)
-                        write_messages(message)
-
-        time.sleep(1)
 
 if __name__ == '__main__':
     activacion(SYMBOLS)

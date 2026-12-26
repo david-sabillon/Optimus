@@ -146,7 +146,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 1.1rem; height: 1.1
 }
 
 .scanner-status { color: var(--muted); font-size: .88rem; }
-.ha-change {
+.signal {
   display: block;
   width: fit-content;
   margin-top: .25rem;
@@ -156,6 +156,13 @@ input[type="checkbox"] { accent-color: var(--accent); width: 1.1rem; height: 1.1
   font-size: .75rem;
   font-weight: 700;
 }
-.ha-change[hidden] { display: none; }
-.ha-change[data-ha-change="alcista"] { color: var(--accent); }
-.ha-change[data-ha-change="bajista"] { color: #ff9b9b; }
+.signal[hidden] { display: none; }
+.signal[data-direction="alcista"] { color: var(--accent); }
+.signal[data-direction="bajista"] { color: #ff9b9b; }
+
+.history-row { grid-template-columns: 1fr 1.3fr .6fr 1fr; overflow-wrap: anywhere; }
+.history-pages { margin-top: .85rem; align-items: center; justify-content: center; }
+@media (max-width: 40rem) {
+  .history-row { grid-template-columns: 1fr 1.2fr .65fr .9fr; font-size: .8rem; gap: .45rem; }
+  .history-row span:last-child { display: block; }
+}

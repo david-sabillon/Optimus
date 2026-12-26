@@ -1,57 +1,47 @@
-import time
+"""Velas Heikin Ashi de cuatro horas. Tiempos de apertura en segundos UTC."""
 
-from bybit_modules import get_kline_data
+from dataclasses import dataclass
+from math import isfinite
 
-HISTORICAL_CANDLES = 20
+CANDLE_SECONDS = 4 * 60 * 60
+HISTORICAL_CANDLES = 100
 
 
-def heikin_ashi_bodies(kline_data):
-    """Calcula aperturas y cierres Heikin Ashi en orden cronológico."""
-    candles = sorted(kline_data, key=lambda candle: int(candle[0]))
-    bodies = []
-    for candle in candles:
-        open_price, high_price, low_price, close_price = map(float, candle[1:5])
-        ha_close = (open_price + high_price + low_price + close_price) / 4
-        if bodies:
-            previous_open, previous_close = bodies[-1]
-            ha_open = (previous_open + previous_close) / 2
+@dataclass(frozen=True)
+class Candle:
+    start: int
+    opening: float
+    high: float
+    low: float
+    close: float
+
+    @property
+    def color(self):
+        if self.close == self.opening:
+            return None
+        return "alcista" if self.close > self.opening else "bajista"
+
+
+def heikin_ashi(candles, current_start):
+    """Exige la vela en curso y la cerrada anterior para evitar operar con datos atrasados."""
+    bars = []
+    for row in sorted(candles, key=lambda row: int(row[0])):
+        timestamp = int(row[0])
+        opening, high, low, close = map(float, row[1:5])
+        if (timestamp % (1000 * CANDLE_SECONDS)
+                or not all(isfinite(x) and x > 0 for x in (opening, high, low, close))
+                or low > min(opening, close) or high < max(opening, close)):
+            raise ValueError("Vela 4H no válida.")
+        start = timestamp // 1000
+        if bars:
+            previous = bars[-1]
+            if start != previous.start + CANDLE_SECONDS:
+                raise ValueError("Velas 4H no consecutivas.")
+            ha_open = (previous.opening + previous.close) / 2
         else:
-            ha_open = (open_price + close_price) / 2
-        bodies.append((ha_open, ha_close))
-    return bodies
-
-
-def _heikin_ashi_direction(kline_data, temporalidad):
-    """Devuelve las direcciones de las tres últimas velas, de reciente a antigua."""
-    if len(kline_data) < 3:
-        raise ValueError(
-            f"Bybit devolvió {len(kline_data)} velas {temporalidad}; "
-            "se necesitan al menos tres para calcular Heikin-Ashi."
-        )
-    bodies = heikin_ashi_bodies(kline_data)
-    return tuple(int(close > opening) for opening, close in reversed(bodies[-3:]))
-
-
-def hanking_ashi_bars(symbol):
-    """Clasifica las velas Heikin-Ashi semanal, diaria y horaria.
-
-    Cada valor devuelto es 1 para una vela alcista y 0 para una bajista o doji.
-    """
-    # La importación local evita la dependencia circular con main.py.
-
-    heikin_ashi_diaria = get_kline_data(symbol, interval="D", limit=HISTORICAL_CANDLES)
-    time.sleep(2)
-    heikin_ashi_hora = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES)
-    time.sleep(2)
-
-    last_ashi_diaria, penultim_ashi_diaria, antepenultim_ashi_diaria = _heikin_ashi_direction(heikin_ashi_diaria, "diaria")
-    last_ashi_hora, penultim_ashi_hora, antepenultim_ashi_hora = _heikin_ashi_direction(heikin_ashi_hora, "horaria")
-
-    return (
-        last_ashi_diaria,
-        last_ashi_hora,
-        penultim_ashi_diaria,
-        penultim_ashi_hora,
-        antepenultim_ashi_diaria,
-        antepenultim_ashi_hora,
-    )
+            ha_open = (opening + close) / 2
+        ha_close = (opening + high + low + close) / 4
+        bars.append(Candle(start, ha_open, max(high, ha_open), min(low, ha_open), ha_close))
+    if len(bars) < 3 or bars[-1].start != current_start:
+        raise ValueError("Faltan velas 4H del ciclo actual.")
+    return bars

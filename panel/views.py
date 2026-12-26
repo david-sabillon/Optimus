@@ -1,5 +1,8 @@
 import logging
-from datetime import datetime, timezone
+import sqlite3
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from django import forms
 from django.http import Http404, JsonResponse
@@ -8,8 +11,8 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.csrf import csrf_failure as default_csrf_failure
 
 from config_storage import configuration_lock, read_config, write_config
-from parameters_file import JSON_DIR
-from scanner import current_scan
+from parameters_file import JSON_DIR, SPRINT_DEFAULTS
+from scanner import snapshot
 
 DIRECTIONS = [("alcista", "Alcista"), ("bajista", "Bajista")]
 logger = logging.getLogger(__name__)
@@ -54,6 +57,11 @@ class GlobalSettingsForm(forms.Form):
     range_market = forms.BooleanField(label="Mercado en rango", required=False)
     pnl_nr = forms.FloatField(label="Umbral de PnL")
     max_threshold = forms.FloatField(label="Umbral máximo", min_value=0)
+    sprint_candles = forms.IntegerField(label="Sprint · Velas HA 4H consecutivas", min_value=2, max_value=40)
+    sprint_atr_period = forms.IntegerField(label="Sprint · Velas anteriores para el ATR", min_value=1, max_value=50)
+    sprint_atr_multiple = forms.FloatField(label="Sprint · Recorrido mínimo en múltiplos del ATR", min_value=0.01)
+    sprint_wick_pct = forms.FloatField(label="Sprint · Mecha de rechazo mínima (% del rango)",
+                                       min_value=1, max_value=100)
 
 
 def asset_paths():
@@ -72,28 +80,36 @@ def trade_requests(request):
     return JsonResponse(states, headers={"Cache-Control": "no-store"})
 
 
-def scanner_state():
+def scanner_state(page=None):
     try:
-        scan = current_scan()
-    except (OSError, ValueError, KeyError, TypeError):
-        logger.exception("No se pudo leer el escaneo Heikin Ashi.")
-        return {"changes": {}, "message": "Escáner HA 4H no disponible."}
-    if scan is None:
-        return {"changes": {}, "message": "Pendiente del escaneo HA 4H de esta vela."}
+        signals, history, more = snapshot(int(time.time()), page)
+    except (OSError, sqlite3.Error):
+        logger.exception("No se pudo leer el seguimiento Sprint.")
+        return {"signals": {}, "history": [], "more": False, "message": "Seguimiento Sprint no disponible."}
 
-    scanned = scan["total"] - len(scan["failed"])
-    start = datetime.fromtimestamp(scan["started_at"], timezone.utc)
-    end = datetime.fromtimestamp(scan["candle_close"], timezone.utc)
+    for event in history:
+        when = datetime.fromtimestamp(event["event_time"], ZoneInfo("Europe/Madrid"))
+        event["date"] = when.strftime("%d/%m/%Y %H:%M:%S")
+
+    for signal in signals.values():
+        phase = {"watch": "Esperando", "live": "En formación", "closed": "Cerrada"}[signal["phase"]]
+        signal["label"] = f'{phase} · {signal["direction"]}'
+    ready = sum(signal["phase"] != "watch" for signal in signals.values())
     return {
-        "changes": scan["changes"],
-        "message": (f"Escaneo HA 4H del {start:%d/%m/%Y a las %H:%M} UTC · "
-                    f"{scanned}/{scan['total']} símbolos analizados · Cierre {end:%H:%M} UTC"),
+        "signals": signals, "history": history, "more": more,
+        "message": f"HA 4H · {len(signals) - ready} en espera · {ready} en Operar ahora",
     }
 
 
 @require_GET
 def scanner_results(request):
-    return JsonResponse(scanner_state(), headers={"Cache-Control": "no-store"})
+    page = None
+    if "page" in request.GET:
+        try:
+            page = min(1_000_000, max(1, int(request.GET["page"])))
+        except ValueError:
+            return JsonResponse({"error": "Página no válida."}, status=400)
+    return JsonResponse(scanner_state(page), headers={"Cache-Control": "no-store"})
 
 
 @require_GET
@@ -105,7 +121,7 @@ def dashboard(request):
         assets.append({
             "key": key,
             "symbol": config["symbol"],
-            "ha_change": scan["changes"].get(config["symbol"], ""),
+            "signal": scan["signals"].get(config["symbol"]),
             "status": config["status"],
             "direction": config.get("direccion", "alcista"),
             "trade_now": config.get("trade_now") is True,
@@ -114,7 +130,7 @@ def dashboard(request):
     return render(request, "panel.html", {
         "assets": assets,
         "scanner_message": scan["message"],
-        "global_form": GlobalSettingsForm(initial=read_config(JSON_DIR / "global_parameters.json")),
+        "global_form": GlobalSettingsForm(initial=SPRINT_DEFAULTS | read_config(JSON_DIR / "global_parameters.json")),
     })
 
 
