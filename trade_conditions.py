@@ -1,6 +1,7 @@
 from datetime import datetime
 from statistics import mean
 
+from activity import event
 from bybit_modules import open_usdt_positions, send_order_to_bybit
 from market_data import entry_market_valid
 from risk import entry_prices
@@ -55,6 +56,7 @@ def enter_position(symbol, direction, parameters, settings, accepted):
     long = direction == "alcista"
     side = "Buy" if long else "Sell"
     qty, stop, target = entry_prices(symbol, long, settings)
+    event("entrada.calculada", simbolo=symbol, lado=side, cantidad=qty, stop=stop, objetivo=target)
     sent = send_order_to_bybit(
         symbol, side, parameters.api_key_valeria, parameters.api_secret_valeria,
         qty=qty, url=parameters.url, stoploss=stop, takeprofit=target,
@@ -64,4 +66,6 @@ def enter_position(symbol, direction, parameters, settings, accepted):
         message = f"{datetime.now():%Y-%m-%d %H:%M}: {symbol} Orden {direction} aceptada (Valeria)."
         write_messages(message)
         send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
+    else:
+        event("entrada.sin_confirmar", "ERROR", simbolo=symbol)
     return sent

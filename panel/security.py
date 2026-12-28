@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.utils import timezone
 
+from activity import event
 from config_storage import read_config
 from miscelaneos import send_telegram_notification
 from parameters_file import JSON_DIR
@@ -30,6 +31,7 @@ def notify_lockout(sender, request, username, ip_address, **kwargs):
     # Axes también emite la señal cuando deniega intentos durante el bloqueo.
     if request.axes_failures_since_start != settings.AXES_FAILURE_LIMIT:
         return
+    event("acceso.bloqueado", "WARNING", ip=ip_address)
     when = timezone.now().astimezone(ZoneInfo("Europe/Madrid"))
     name = "".join(c for c in (username or "")[:80] if c.isprintable())
     message = (
@@ -47,3 +49,16 @@ def notify_lockout(sender, request, username, ip_address, **kwargs):
                 logger.warning("Telegram no confirmó el aviso de bloqueo de %s", ip_address)
             return
     logger.warning("Bloqueo de %s sin Telegram configurado", ip_address)
+
+
+def login_ok(sender, request, user, **kwargs):
+    event("acceso.inicio", usuario=user.get_username(), ip=client_ip(request) if request else None)
+
+
+def logout(sender, request, user, **kwargs):
+    if user:
+        event("acceso.fin", usuario=user.get_username(), ip=client_ip(request) if request else None)
+
+
+def login_failed(sender, request, **kwargs):
+    event("acceso.fallido", "WARNING", ip=client_ip(request) if request else None)

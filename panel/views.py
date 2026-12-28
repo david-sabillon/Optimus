@@ -13,6 +13,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from django.views.csrf import csrf_failure as default_csrf_failure
 
+from activity import event
+from .security import client_ip
 from config_storage import configuration_lock, read_config, write_config
 import market_store
 import scanner
@@ -23,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 def csrf_failure(request, reason=""):
+    event("panel.csrf_rechazado", "WARNING", ip=client_ip(request))
     if request.headers.get("Accept") == "application/json":
         return JsonResponse({"error": f"Django rechazó la comprobación CSRF: {reason}"}, status=403)
     return default_csrf_failure(request, reason=reason)
@@ -87,6 +90,7 @@ def market_state(history=False):
     try:
         return market_store.overview(scanner.DB_PATH, history)
     except (OSError, sqlite3.Error):
+        event("panel.error_mercado", "ERROR")
         logger.exception("No se pudo leer el mercado dinámico")
         return {}, None, []
 
@@ -121,6 +125,7 @@ def scanner_state(page=None):
     try:
         signals, history, more = scanner.snapshot(int(time.time()), page)
     except (OSError, sqlite3.Error):
+        event("panel.error_sprint", "ERROR")
         logger.exception("No se pudo leer el seguimiento Sprint.")
         return {"signals": {}, "history": [], "more": False, "message": "Seguimiento Sprint no disponible."}
 
@@ -209,25 +214,39 @@ def dashboard(request):
 
 
 def save(request, path, form, *, requires_active=False):
+    actor = dict(usuario=request.user.get_username(), ip=client_ip(request), archivo=path.name,
+                 formulario=type(form).__name__)
     if not form.is_valid():
+        event("panel.datos_invalidos", "WARNING", campos=list(form.errors), **actor)
         return JsonResponse({"error": " ".join(error for errors in form.errors.values() for error in errors)}, status=400)
 
     try:
         with configuration_lock(path.parent):
             config = read_config(path)
+            previous = config.copy()
             if requires_active and config["status"] != 1:
+                event("panel.activo_apagado", "WARNING", **actor)
                 return JsonResponse({"error": "Enciende el activo antes de cambiar esta opción."}, status=409)
             config.update(form.cleaned_data)
             if form.cleaned_data.get("status") == 0:
                 config["trade_now"] = False
             write_config(path, config)
     except PermissionError:
+        event("panel.sin_permiso", "ERROR", **actor)
         logger.exception("Permisos insuficientes para actualizar %s", path)
         return JsonResponse({"error": "El servicio no tiene permiso para escribir en json_parameters."}, status=500)
     except OSError:
+        event("panel.error_escritura", "ERROR", **actor)
         logger.exception("Error del sistema al actualizar %s", path)
         return JsonResponse({"error": "No se pudo escribir el JSON. Consulta el registro del servicio."}, status=500)
 
+    changes = {}
+    for key in form.cleaned_data.keys() | {"trade_now"}:
+        old, new = previous.get(key), config.get(key)
+        if old != new:
+            visible = key == "direccion" or (key != "chat_id" and isinstance(new, (int, float)))
+            changes[key] = [old, new] if visible else "modificado"
+    event("panel.guardado", cambios=changes, **actor)
     if request.headers.get("Accept") == "application/json":
         return JsonResponse({"saved": True})
     return redirect("dashboard")

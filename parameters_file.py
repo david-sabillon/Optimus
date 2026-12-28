@@ -2,6 +2,7 @@ from types import SimpleNamespace
 import json
 from pathlib import Path
 
+from activity import event
 from config_storage import configuration_lock, read_config, write_config
 
 JSON_DIR = Path(__file__).parent / "json_parameters"
@@ -107,7 +108,8 @@ def consume_trade_now(symbol):
             return None
         config["trade_now"] = False
         write_config(path, config)
-        return config.get("direccion", "alcista")
+    event("entrada.solicitud_consumida", simbolo=symbol, direccion=config.get("direccion", "alcista"))
+    return config.get("direccion", "alcista")
 
 
 def disable_asset(symbol):
@@ -117,6 +119,7 @@ def disable_asset(symbol):
         config = read_config(path)
         config.update(status=0, trade_now=False)
         write_config(path, config)
+    event("activo.apagado_automatico", simbolo=symbol)
 
 
 def get_global_parameters() -> SimpleNamespace:

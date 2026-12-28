@@ -7,6 +7,7 @@ from statistics import correlation
 
 import requests
 
+from activity import event
 from calculations import CANDLE_SECONDS, HISTORICAL_CANDLES, heikin_ashi
 from symbols import SYMBOLS
 
@@ -37,6 +38,7 @@ class MarketFeed:
                     return payload["result"]
                 if payload["retCode"] != 10006:
                     raise ValueError(f"Bybit {endpoint}: {payload['retCode']}")
+            event("bybit.limite", "WARNING", consulta=endpoint, simbolo=params.get("symbol"), intento=attempt + 1)
             self.next_request = time.monotonic() + 5 * (attempt + 1)
         raise RuntimeError("Bybit ha limitado el barrido de mercado")
 
@@ -145,6 +147,7 @@ def entry_market_valid(symbol, settings, positions):
         if dynamic:
             ticker = feed.get("tickers", symbol=symbol)["list"][0]
             if not float(ticker["turnover24h"]) >= settings.min_bybit_volume_usdt:
+                event("entrada.volumen_insuficiente", simbolo=symbol, volumen=ticker["turnover24h"])
                 return False
         period = settings.correlation_period
         now = int(time.time())
@@ -165,8 +168,13 @@ def entry_market_valid(symbol, settings, positions):
         if limits:
             candidate = changes(symbol)
             for other, limit in limits.items():
-                if abs(correlation(candidate, changes(other))) > limit:
+                value = correlation(candidate, changes(other))
+                if abs(value) > limit:
+                    event("entrada.correlacion_excesiva", simbolo=symbol, otro=other, valor=value, limite=limit)
                     return False
-        return book_quality(feed, symbol, settings) is not None
+        valid = book_quality(feed, symbol, settings) is not None
+        if not valid:
+            event("entrada.libro_insuficiente", simbolo=symbol)
+        return valid
     finally:
         feed.close()

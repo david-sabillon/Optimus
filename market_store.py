@@ -3,6 +3,7 @@ import json
 import sqlite3
 from contextlib import closing
 
+from activity import event
 from calculations import CANDLE_SECONDS
 from config_storage import configuration_lock, read_config
 from parameters_file import asset_path, create_dynamic_config
@@ -45,6 +46,7 @@ def set_managed(db, symbol, side):
     with db:
         db.execute("UPDATE market_membership SET managed_side=? WHERE symbol=? AND retired IS NULL",
                    (side, symbol))
+    event("mercado.posicion_gestionada", simbolo=symbol, lado=side)
 
 
 def publish(db, now, settings, selected, metrics, reasons, unknown, positions, total, liquid):
@@ -53,6 +55,7 @@ def publish(db, now, settings, selected, metrics, reasons, unknown, positions, t
     for symbol in selected.keys() - current.keys():
         create_dynamic_config(symbol)
 
+    changes = []
     watching = {r[0] for r in db.execute("SELECT symbol FROM patterns WHERE phase != 'done'")}
     with db:
         for symbol, values in selected.items():
@@ -75,6 +78,8 @@ def publish(db, now, settings, selected, metrics, reasons, unknown, positions, t
             with configuration_lock(path.parent):
                 config = read_config(path)
                 keep = keep or config["status"] == 1 or config.get("trade_now")
+                if not keep or row["reason"] != reason:
+                    changes.append((symbol, keep, reason))
                 db.execute("""
                     UPDATE market_membership SET checked=?, retired=?, eligible=?, reason=?, metrics=?
                     WHERE symbol=? AND retired IS NULL
@@ -82,9 +87,14 @@ def publish(db, now, settings, selected, metrics, reasons, unknown, positions, t
                       reason, json.dumps(metrics[symbol]) if symbol in metrics else row["metrics"], symbol))
         db.execute("INSERT OR REPLACE INTO market_runs VALUES (?, ?, ?, ?, ?, NULL)",
                    (now, total, liquid, len(selected), len(unknown)))
+    event("mercado.seleccion", total=total, liquidos=liquid, seleccionados=len(selected),
+          sin_datos=len(unknown), altas=sorted(selected.keys() - current.keys()))
+    for symbol, keep, reason in changes:
+        event("mercado.retenido" if keep else "mercado.baja", simbolo=symbol, motivo=reason)
 
 
 def record_failure(db, now, error):
+    event("mercado.fallo", "ERROR", tipo=type(error).__name__)
     with db:
         db.execute("UPDATE market_membership SET eligible=0 WHERE retired IS NULL")
         db.execute("INSERT OR REPLACE INTO market_runs(checked, message) VALUES (?, ?)",

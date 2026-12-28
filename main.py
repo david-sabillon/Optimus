@@ -3,11 +3,12 @@ from decimal import DecimalException
 import sqlite3
 import time
 
+from activity import context, event
 import market
 import market_store
 from bybit_modules import open_usdt_positions, get_kline_data, is_position_open, send_close_to_bybit, get_position_pnl
 from calculations import CANDLE_SECONDS, HISTORICAL_CANDLES, heikin_ashi
-from miscelaneos import send_telegram_notification, write_messages
+from miscelaneos import send_telegram_notification
 from parameters_file import consume_trade_now, disable_asset, get_parameters, get_global_parameters
 from scanner import database, evaluate, monitored_symbols
 from symbols import SYMBOLS
@@ -19,10 +20,11 @@ CYCLE_ERRORS = (ValueError, DecimalException, TypeError, IndexError, KeyError, O
 
 def log(message):
     print(message)
-    write_messages(message)
+    event("bot.mensaje", "ERROR" if "error" in message.lower() else "INFO", mensaje=message)
 
 
 def check_exit(symbol, side, closed, params):
+    event("salida.comprobacion", simbolo=symbol, lado=side, vela=closed.color, apertura=closed.start)
     pnl = get_position_pnl(symbol, params.api_key_valeria, params.api_secret_valeria, params.url_position)
     opposite = "bajista" if side == "Buy" else "alcista"
     message = f"{datetime.now():%Y-%m-%d %H:%M}: {symbol} Posición {side} (Valeria), pnl: {pnl}."
@@ -31,8 +33,9 @@ def check_exit(symbol, side, closed, params):
         return
     message += f" Señal de salida por vela HA 4H {opposite} cerrada."
     log(message)
-    send_close_to_bybit(symbol, params.api_key_valeria, params.api_secret_valeria,
+    sent = send_close_to_bybit(symbol, params.api_key_valeria, params.api_secret_valeria,
                         params.url, params.url_position)
+    event("salida.resultado", "INFO" if sent else "ERROR", simbolo=symbol, aceptada=sent, pnl=pnl)
     send_telegram_notification(message, params.tg_bot_token, params.tg_chat_id)
 
 
@@ -61,6 +64,10 @@ def check_symbol(db, symbol, now, settings, full_scan, accepted, *, member=None,
 
     # La vigilancia no requiere encender el activo. Entre cierres solo se consulta
     # la posición si hay una solicitud explícita para una posible entrada.
+    if signal or params.trade_now or params.status == 1:
+        event("entrada.evaluacion", senal=signal.direction if signal else None,
+              direccion=params.direccion, habilitado=params.status, solicitud=params.trade_now,
+              posicion=side, mercado_valido=eligible)
     if params.status != 1 or side is not False:
         return
     if params.trade_now:
@@ -132,13 +139,26 @@ def run_dynamic(db, now, full_scan, accepted):
             settings = get_global_parameters()
             if not settings.system_on or not settings.dynamic_market:
                 return
-            check_symbol(db, symbol, now, settings, full_scan, accepted,
-                         member=member, data=samples.get(symbol))
+            with context(simbolo=symbol, grupo="dinámico"):
+                check_symbol(db, symbol, now, settings, full_scan, accepted,
+                             member=member, data=samples.get(symbol))
         except CYCLE_ERRORS as error:
             log(f"{symbol} Error de seguimiento dinámico: {error}")
 
 
 def run_cycle(db, symbols, now):
+    started = time.monotonic()
+    with context(ciclo=now, frecuencia="4H" if now // 3600 % 4 == 0 else "1H"):
+        event("ciclo.inicio")
+        try:
+            _run_cycle(db, symbols, now)
+        except Exception as error:
+            event("ciclo.interrumpido", "ERROR", tipo=type(error).__name__)
+            raise
+        event("ciclo.fin", segundos=round(time.monotonic() - started, 2))
+
+
+def _run_cycle(db, symbols, now):
     # Las velas de Bybit se alinean con UTC, también durante el horario de verano.
     full_scan = (now // 3600) % 4 == 0
     monitored = None if full_scan else monitored_symbols(db)
@@ -149,7 +169,8 @@ def run_cycle(db, symbols, now):
         try:
             settings = get_global_parameters()
             if settings.system_on:
-                check_symbol(db, symbol, now, settings, full_scan, accepted)
+                with context(simbolo=symbol, grupo="permanente"):
+                    check_symbol(db, symbol, now, settings, full_scan, accepted)
         except CYCLE_ERRORS as error:
             log(f"{datetime.fromtimestamp(now):%Y-%m-%d %H:%M}: Error al procesar {symbol}: {error}")
 
@@ -157,9 +178,11 @@ def run_cycle(db, symbols, now):
         run_dynamic(db, now, full_scan, accepted)
     except CYCLE_ERRORS as error:
         log(f"Error en el mercado dinámico: {error}")
+    event("ciclo.resumen", entradas_aceptadas=sorted(accepted))
 
 
 def activacion(symbols):
+    event("bot.inicio", permanentes=len(symbols))
     print("Iniciando sistema de Trading Optimus")
     started = int(time.time())
     last_hour = started // 3600 if started % 3600 >= 120 else None

@@ -25,3 +25,5 @@ json_parameters/sprint.sqlite3*
 /.panel-secret
 
 /optimus-root.crt
+
+/activity.log.*

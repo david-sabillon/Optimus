@@ -2,6 +2,7 @@
 from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
 import time
 
+from activity import event
 from bybit_modules import get_kline_data, get_linear_instrument
 from calculations import CANDLE_SECONDS
 
@@ -66,4 +67,6 @@ def entry_prices(symbol, long, settings):
     target = ((price + sign * risk * ratio) / tick).to_integral_value(rounding=rounding) * tick
     if risk <= 0 or risk * qty > budget or min(stop, target) <= 0 or sign * (target - price) <= 0:
         raise ValueError("Stop u objetivo incompatible con el precio y el riesgo")
+    event("riesgo.calculado", simbolo=symbol, precio=price, atr=atr, periodo=period,
+          presupuesto=budget, riesgo_estimado=risk * qty, exposicion=price * qty)
     return tuple(format(x, "f") for x in (qty, stop, target))

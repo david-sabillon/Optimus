@@ -1,5 +1,5 @@
 import requests
-from pathlib import Path
+from activity import event
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -71,24 +71,15 @@ def send_telegram_notification(message, tg_bot_token, tg_chat_id):
     try:
         response = requests.post(url, data={'chat_id': tg_chat_id, 'text': message}, timeout=15)
         if response.ok and response.json().get("ok") is True:
+            event("telegram.confirmado")
             return True
         reason = f"HTTP {response.status_code}"
     except (requests.RequestException, ValueError) as error:
         # La URL de la excepción puede incluir el token del bot.
         reason = type(error).__name__
+    event("telegram.sin_confirmar", "WARNING", motivo=reason)
     print(f"Telegram no confirmó el envío ({reason}).")
     return False
 
 def write_messages(messages):
-    # 1. Obtenemos la ruta del archivo que se está ejecutando
-    current_path = Path(__file__).resolve()
-
-    # 2. Buscamos la carpeta raíz (por ejemplo, la que se llama "Optimus")
-    # Caminamos hacia atrás en el árbol de carpetas hasta encontrar "Optimus"
-    root_path = next(p for p in current_path.parents if p.name == "Optimus")
-
-    # 3. Creamos la ruta final apuntando a esa raíz
-    activity_file = root_path / "activity.log"
-
-    with activity_file.open("a", encoding="utf-8") as file:
-        file.write(messages + "\n")
+    event("actividad", mensaje=messages)
