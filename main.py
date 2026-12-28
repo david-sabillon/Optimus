@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import DecimalException
 import sqlite3
 import time
 
@@ -30,7 +31,7 @@ def check_exit(symbol, side, closed, params):
     send_telegram_notification(message, params.tg_bot_token, params.tg_chat_id)
 
 
-def check_symbol(db, symbol, now, settings, full_scan):
+def check_symbol(db, symbol, now, settings, full_scan, accepted):
     params = get_parameters(symbol)
     data = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES, max_retries=2)
     bars = heikin_ashi(data, now - now % CANDLE_SECONDS)
@@ -59,7 +60,7 @@ def check_symbol(db, symbol, now, settings, full_scan):
             return
 
     if signal and (params.trade_now or signal.closed) and signal.direction == params.direccion:
-        if enter_position(symbol, signal.direction, params, settings):
+        if enter_position(symbol, signal.direction, params, settings, accepted):
             disable_asset(symbol)
     elif full_scan:
         disable_asset(symbol)
@@ -70,14 +71,15 @@ def run_cycle(db, symbols, now):
     # Las velas de Bybit se alinean con UTC, también durante el horario de verano.
     full_scan = (now // 3600) % 4 == 0
     monitored = None if full_scan else monitored_symbols(db)
+    accepted = set()  # Órdenes de este ciclo aún no reflejadas en Bybit.
     for symbol in symbols:
         if monitored is not None and symbol not in monitored:
             continue
         try:
             settings = get_global_parameters()
             if settings.system_on:
-                check_symbol(db, symbol, now, settings, full_scan)
-        except (ValueError, TypeError, IndexError, KeyError, OSError, RuntimeError,
+                check_symbol(db, symbol, now, settings, full_scan, accepted)
+        except (ValueError, DecimalException, TypeError, IndexError, KeyError, OSError, RuntimeError,
                 sqlite3.Error) as error:
             log(f"{datetime.fromtimestamp(now):%Y-%m-%d %H:%M}: Error al procesar {symbol}: {error}")
 

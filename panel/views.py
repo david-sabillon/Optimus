@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.csrf import csrf_failure as default_csrf_failure
 
 from config_storage import configuration_lock, read_config, write_config
-from parameters_file import JSON_DIR, SPRINT_DEFAULTS, tradingview_url
+from parameters_file import JSON_DIR, RISK_DEFAULTS, SPRINT_DEFAULTS, tradingview_url
 from scanner import snapshot
 
 DIRECTIONS = [("alcista", "Alcista"), ("bajista", "Bajista")]
@@ -41,7 +41,7 @@ class TradeNowForm(forms.Form):
 
 
 class AssetSettingsForm(forms.Form):
-    qty = forms.FloatField(label="Cantidad", min_value=0)
+    qty = forms.FloatField(label="Cantidad manual (sin cálculo dinámico)", min_value=0)
     asset = forms.CharField(label="Activo base")
     crypto = forms.CharField(label="Moneda de cotización")
     software = forms.CharField(label="Software", required=False)
@@ -57,7 +57,13 @@ class GlobalSettingsForm(forms.Form):
     trend_market = forms.BooleanField(label="Mercado en tendencia", required=False)
     range_market = forms.BooleanField(label="Mercado en rango", required=False)
     pnl_nr = forms.FloatField(label="Umbral de PnL")
-    max_threshold = forms.FloatField(label="Umbral máximo", min_value=0)
+    max_threshold = forms.FloatField(label="Riesgo por operación (USDT)", min_value=0.01)
+    dynamic_qty = forms.BooleanField(label="Calcular cantidad por ATR", required=False)
+    risk_atr_period = forms.IntegerField(label="ATR de riesgo · Velas 4H cerradas", min_value=1, max_value=998)
+    risk_atr_multiplier = forms.FloatField(label="Distancia del stop en ATR", min_value=0.01)
+    max_position_value = forms.FloatField(label="Exposición máxima por posición (USDT)", min_value=0.01)
+    risk_reward_ratio = forms.FloatField(label="Beneficio por unidad de riesgo", min_value=0.01)
+    max_open_positions = forms.IntegerField(label="Máximo de posiciones abiertas (USDT)", min_value=1)
     sprint_candles = forms.IntegerField(label="Sprint · Velas HA 4H consecutivas", min_value=2, max_value=40)
     sprint_atr_period = forms.IntegerField(label="Sprint · Velas anteriores para el ATR", min_value=1, max_value=50)
     sprint_atr_multiple = forms.FloatField(label="Sprint · Recorrido mínimo en múltiplos del ATR", min_value=0.01)
@@ -133,7 +139,7 @@ def dashboard(request):
     return render(request, "panel.html", {
         "assets": assets,
         "scanner_message": scan["message"],
-        "global_form": GlobalSettingsForm(initial=SPRINT_DEFAULTS | read_config(JSON_DIR / "global_parameters.json")),
+        "global_form": GlobalSettingsForm(initial=RISK_DEFAULTS | SPRINT_DEFAULTS | read_config(JSON_DIR / "global_parameters.json")),
     })
 
 

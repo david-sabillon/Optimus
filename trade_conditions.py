@@ -1,8 +1,9 @@
 from datetime import datetime
 from statistics import mean
 
-from bybit_modules import send_order_to_bybit
-from miscelaneos import thresholds, write_messages, send_telegram_notification
+from bybit_modules import open_usdt_positions, send_order_to_bybit
+from risk import entry_prices
+from miscelaneos import write_messages, send_telegram_notification
 
 
 def average_true_range(bars):
@@ -36,17 +37,26 @@ def sprint_direction(closed, settings):
     return "bajista" if bullish else "alcista"
 
 
-def enter_position(symbol, direction, parameters, settings):
+def enter_position(symbol, direction, parameters, settings, accepted):
     """La señal ya está validada. Se respeta la selección manual del activo y dirección."""
     if parameters.status != 1 or direction != parameters.direccion:
         return False
-    high, low = thresholds(symbol, parameters.qty, settings.max_threshold)
+    limit = settings.max_open_positions
+    if type(limit) is not int or limit < 1:
+        raise ValueError("Máximo de posiciones no válido")
+    positions = open_usdt_positions(parameters) | accepted
+    if len(positions) >= limit or any(name == symbol for name, _ in positions):
+        write_messages(f"{symbol} Entrada omitida por límite de posiciones o posición existente.")
+        return False
     long = direction == "alcista"
+    side = "Buy" if long else "Sell"
+    qty, stop, target = entry_prices(symbol, long, parameters.qty, settings)
     sent = send_order_to_bybit(
-        symbol, "Buy" if long else "Sell", parameters.api_key_valeria, parameters.api_secret_valeria,
-        qty=parameters.qty, url=parameters.url, stoploss=low if long else high, takeprofit=high if long else low,
+        symbol, side, parameters.api_key_valeria, parameters.api_secret_valeria,
+        qty=qty, url=parameters.url, stoploss=stop, takeprofit=target,
     )
     if sent:
+        accepted.add((symbol, side))
         message = f"{datetime.now():%Y-%m-%d %H:%M}: {symbol} Orden {direction} aceptada (Valeria)."
         write_messages(message)
         send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)

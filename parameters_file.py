@@ -10,6 +10,16 @@ from config_storage import configuration_lock, read_config, write_config
 JSON_DIR = Path(__file__).parent / "json_parameters"
 
 
+RISK_DEFAULTS = {
+    "max_threshold": 150,
+    "dynamic_qty": True,
+    "risk_atr_period": 14,
+    "risk_atr_multiplier": 2.0,
+    "max_position_value": 15000,
+    "risk_reward_ratio": 1.0,
+    "max_open_positions": 3,
+}
+
 SPRINT_DEFAULTS = {
     "sprint_candles": 4,
     "sprint_atr_period": 14,
@@ -89,7 +99,7 @@ def get_global_parameters() -> SimpleNamespace:
         range_market=parameters["range_market"],
         system_on=parameters["system_on"],
         pnl_nr=parameters["pnl_nr"],
-        max_threshold=parameters["max_threshold"],
+        **{key: parameters.get(key, default) for key, default in RISK_DEFAULTS.items()},
         **{key: parameters.get(key, default) for key, default in SPRINT_DEFAULTS.items()},
     )
 

@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+from uuid import uuid4
 import time
 import hashlib
 import json
@@ -115,6 +117,7 @@ def get_kline_data(symbol, interval, limit, max_retries=5, wait_time=5):
 
 def send_order_to_bybit(symbol, side, api_key, api_secret, qty, url, stoploss, takeprofit, max_retries=5, wait_time=5):
     """Envía una orden de mercado al API de Bybit con reintentos en caso de error."""
+    order_id = uuid4().hex  # El mismo identificador en todos los reintentos.
     current_time = datetime.now()
 
     for attempt in range(max_retries):
@@ -132,6 +135,7 @@ def send_order_to_bybit(symbol, side, api_key, api_secret, qty, url, stoploss, t
                 "timeInForce": "IOC",  # Ejecutar inmediatamente
                 "reduceOnly": "false",
                 "closeOnTrigger": "false",
+                "orderLinkId": order_id,
                 "stopLoss": str(stoploss),
                 "takeProfit": str(takeprofit),
             }
@@ -446,3 +450,46 @@ def get_position_pnl(symbol, api_key, api_secret, url_position, max_retries=5, w
     write_messages(pnl_error)
     print(pnl_error)
     return 0
+
+
+def get_linear_instrument(symbol):
+    response = requests.get("https://api.bybit.com/v5/market/instruments-info",
+                            params={"category": "linear", "symbol": symbol}, timeout=15)
+    response.raise_for_status()
+    payload = response.json()
+    if payload["retCode"] == 0:
+        for item in payload["result"]["list"]:
+            if item["symbol"] == symbol and item["status"] == "Trading" and item["settleCoin"] == "USDT":
+                return item
+    raise RuntimeError(f"No se pudo validar el contrato lineal USDT de {symbol}")
+
+
+def open_usdt_positions(parameters):
+    """Incluye operaciones manuales y ambos lados de una posición en modo cobertura."""
+    key = parameters.api_key_valeria
+    params = {"category": "linear", "settleCoin": "USDT", "limit": 200}
+    positions = set()
+    seen = set()
+    while True:
+        timestamp = str(int(time.time() * 1000))
+        query = urlencode(params)
+        payload = f"{timestamp}{key}5000{query}"
+        signature = hmac.new(parameters.api_secret_valeria.encode(), payload.encode(), hashlib.sha256).hexdigest()
+        headers = {"X-BAPI-API-KEY": key, "X-BAPI-TIMESTAMP": timestamp,
+                   "X-BAPI-SIGN": signature, "X-BAPI-RECV-WINDOW": "5000"}
+        response = requests.get(parameters.url_position, params=query, headers=headers, timeout=15)
+        response.raise_for_status()
+        data = response.json()
+        if data["retCode"] != 0:
+            raise RuntimeError(f"No se pudo verificar el límite de posiciones ({data['retCode']})")
+        result = data["result"]
+        for row in result["list"]:
+            if float(row["size"]) > 0:
+                positions.add((row["symbol"], row["side"]))
+        cursor = result["nextPageCursor"]
+        if not cursor:
+            return positions
+        if cursor in seen:
+            raise RuntimeError("Paginación repetida al consultar las posiciones")
+        seen.add(cursor)
+        params["cursor"] = cursor
