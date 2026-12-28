@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimus · Acceso bloqueado</title>
+  <link rel="stylesheet" href="/static/panel.css">
+</head>
+<body>
+  <main class="login">
+    <h1>Optimus</h1>
+    <div class="asset-list settings-form">
+      <h2>Acceso bloqueado</h2>
+      <p>Esta dirección IP ha alcanzado el límite de {{ failure_limit }} intentos fallidos. El bloqueo dura 30 minutos desde el quinto fallo.</p>
+      <a href="{% url 'login' %}">Volver al inicio de sesión</a>
+    </div>
+  </main>
+</body>
+</html>

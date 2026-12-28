@@ -1,5 +1,6 @@
 import os
 import secrets
+from datetime import timedelta
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -53,3 +54,20 @@ STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "panel" / "static"]
 LANGUAGE_CODE = "es"
 CSRF_FAILURE_VIEW = "panel.views.csrf_failure"
+
+# Axes guarda los intentos y bloqueos en la misma base que los usuarios.
+INSTALLED_APPS += ["axes", "panel.apps.PanelConfig"]
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+MIDDLEWARE.append("axes.middleware.AxesMiddleware")
+AXES_CLIENT_IP_CALLABLE = "panel.security.client_ip"
+AXES_LOCKOUT_PARAMETERS = ["ip_address"]
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(minutes=30)
+AXES_RESET_ON_SUCCESS = True
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
+AXES_ENABLE_ACCESS_FAILURE_LOG = True
+AXES_SENSITIVE_PARAMETERS = ["password", "csrfmiddlewaretoken"]
+AXES_LOCKOUT_TEMPLATE = "blocked.html"
