@@ -75,8 +75,7 @@ class MarketTests(TestCase):
         account = dict(symbol="BTCUSDT", asset="BTC", crypto="USDT", qty=0.5, software="test",
                        url_demo="demo", url_position_demo="positions", bot_token="secret", chat_id="test",
                        status=1, trade_now=True)
-        for name in ("valeria", "emily", "danilo"):
-            account["api_key_" + name] = account["api_secret_" + name] = "test-key"
+        account["api_key_valeria"] = account["api_secret_valeria"] = "test-key"
         write_config(directory / "parameters_btcusdt.json", account, create_mode=0o600)
 
     def publish(self, now, names=(), positions=(), unknown=()):

@@ -4,9 +4,6 @@ from pathlib import Path
 
 from config_storage import configuration_lock, read_config, write_config
 
-# api_key = Valeria
-# api_key_prime = Emily
-
 JSON_DIR = Path(__file__).parent / "json_parameters"
 
 
@@ -95,10 +92,6 @@ def get_parameters(symbol: str) -> SimpleNamespace:
         trade_now=parameters.get("trade_now") is True,
         api_key_valeria=parameters["api_key_valeria"],
         api_secret_valeria=parameters["api_secret_valeria"],
-        api_key_emily=parameters["api_key_emily"],
-        api_secret_emily=parameters["api_secret_emily"],
-        api_key_danilo=parameters["api_key_danilo"],
-        api_secret_danilo=parameters["api_secret_danilo"],
         software=parameters["software"],
         qty=parameters["qty"],
         url=parameters["url_demo"],
@@ -136,8 +129,6 @@ def get_global_parameters() -> SimpleNamespace:
         parameters = json.load(file)
 
     return SimpleNamespace(
-        trend_market=parameters["trend_market"],
-        range_market=parameters["range_market"],
         system_on=parameters["system_on"],
         pnl_nr=parameters["pnl_nr"],
         **{key: parameters.get(key, default) for key, default in MARKET_DEFAULTS.items()},

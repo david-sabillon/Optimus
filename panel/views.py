@@ -60,8 +60,6 @@ class AssetSettingsForm(DynamicSettingsForm):
 
 class GlobalSettingsForm(forms.Form):
     system_on = forms.BooleanField(label="Procesamiento global", required=False)
-    trend_market = forms.BooleanField(label="Mercado en tendencia", required=False)
-    range_market = forms.BooleanField(label="Mercado en rango", required=False)
     pnl_nr = forms.FloatField(label="Umbral de PnL")
     max_threshold = forms.FloatField(label="Riesgo por operación (USDT)", min_value=0.01)
     dynamic_qty = forms.BooleanField(label="Calcular cantidad por ATR", required=False)
