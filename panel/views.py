@@ -43,11 +43,7 @@ class TradeNowForm(forms.Form):
     )
 
 
-class DynamicSettingsForm(forms.Form):
-    qty = forms.FloatField(label="Cantidad manual (sin cálculo dinámico)", min_value=0)
-
-
-class AssetSettingsForm(DynamicSettingsForm):
+class AssetSettingsForm(forms.Form):
     asset = forms.CharField(label="Activo base")
     crypto = forms.CharField(label="Moneda de cotización")
     software = forms.CharField(label="Software", required=False)
@@ -62,7 +58,6 @@ class GlobalSettingsForm(forms.Form):
     system_on = forms.BooleanField(label="Procesamiento global", required=False)
     pnl_nr = forms.FloatField(label="Umbral de PnL")
     max_threshold = forms.FloatField(label="Riesgo por operación (USDT)", min_value=0.01)
-    dynamic_qty = forms.BooleanField(label="Calcular cantidad por ATR", required=False)
     risk_atr_period = forms.IntegerField(label="ATR de riesgo · Velas 4H cerradas", min_value=1, max_value=998)
     risk_atr_multiplier = forms.FloatField(label="Distancia del stop en ATR", min_value=0.01)
     max_position_value = forms.FloatField(label="Exposición máxima por posición (USDT)", min_value=0.01)
@@ -85,7 +80,7 @@ class MarketSettingsForm(forms.Form):
     max_slippage_pct = forms.FloatField(label="Deslizamiento máximo (%)", min_value=0.001, max_value=100)
     correlation_period = forms.IntegerField(label="Correlación · Velas 4H", min_value=42, max_value=998)
     max_btc_correlation = forms.FloatField(label="Correlación absoluta máxima con BTC", min_value=0, max_value=1)
-    max_pair_correlation = forms.FloatField(label="Correlación máxima entre candidatos", min_value=0, max_value=1)
+    max_pair_correlation = forms.FloatField(label="Correlación absoluta máxima entre posiciones y candidatos", min_value=0, max_value=1)
 
 
 def market_state(history=False):
@@ -176,7 +171,7 @@ def dashboard(request):
             "trade_now": config.get("trade_now") is True,
             "dynamic": path.parent != JSON_DIR,
             "suspended": path.parent != JSON_DIR and not current[config["symbol"]]["eligible"],
-            "form": (DynamicSettingsForm if path.parent != JSON_DIR else AssetSettingsForm)(
+            "form": None if path.parent != JSON_DIR else AssetSettingsForm(
                 initial=config, auto_id=f"config_{key}_%s"),
         })
 
@@ -246,7 +241,7 @@ def update_asset(request, asset, section):
         "operar": TradeNowForm, "ajustes": AssetSettingsForm,
     }
     if path and path.parent != JSON_DIR:
-        forms_by_section["ajustes"] = DynamicSettingsForm
+        forms_by_section.pop("ajustes")
     form_class = forms_by_section.get(section)
     if path is None or form_class is None:
         raise Http404

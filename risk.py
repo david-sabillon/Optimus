@@ -36,7 +36,7 @@ def price_and_atr(rows, period, now):
     return positive(rows[-1][4]), positive(total / period)
 
 
-def entry_prices(symbol, long, manual_qty, settings):
+def entry_prices(symbol, long, settings):
     instrument = get_linear_instrument(symbol)
     lot = instrument["lotSizeFilter"]
     step = positive(lot["qtyStep"])
@@ -46,23 +46,14 @@ def entry_prices(symbol, long, manual_qty, settings):
     ratio = positive(settings.risk_reward_ratio)
     max_qty = positive(lot["maxMktOrderQty"])
 
-    if settings.dynamic_qty is True:
-        period = settings.risk_atr_period
-        if type(period) is not int or not 1 <= period <= 998:
-            raise ValueError("Periodo ATR fuera de rango")
-        rows = get_kline_data(symbol, interval="240", limit=period + 2)
-        price, atr = price_and_atr(rows, period, int(time.time()))
-        distance = atr * positive(settings.risk_atr_multiplier)
-        size = min(budget / distance, cap / price, max_qty)
-        qty = (size // step) * step
-    elif settings.dynamic_qty is False:
-        price = positive(get_kline_data(symbol, interval="240", limit=1)[0][4])
-        qty = positive(manual_qty)
-        if qty % step or qty > max_qty or qty * price > cap:
-            raise ValueError("Cantidad manual incompatible con el contrato o la exposición máxima")
-        distance = budget / qty
-    else:
-        raise ValueError("dynamic_qty debe ser booleano")
+    period = settings.risk_atr_period
+    if type(period) is not int or not 1 <= period <= 998:
+        raise ValueError("Periodo ATR fuera de rango")
+    rows = get_kline_data(symbol, interval="240", limit=period + 2)
+    price, atr = price_and_atr(rows, period, int(time.time()))
+    distance = atr * positive(settings.risk_atr_multiplier)
+    size = min(budget / distance, cap / price, max_qty)
+    qty = (size // step) * step
 
     if qty < positive(lot["minOrderQty"]) or qty * price < positive(lot["minNotionalValue"]):
         raise ValueError("La posición no alcanza el mínimo permitido por Bybit")

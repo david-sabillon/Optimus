@@ -138,12 +138,14 @@ def returns(rows, period):
 
 
 def entry_market_valid(symbol, settings, positions):
-    """Antes de enviar una entrada comprobar también pares en gracia o ya abiertos."""
+    """Liquidez y riesgo conjunto para ambos grupos. Solo los dinámicos pasan el filtro de selección."""
     feed = MarketFeed()
     try:
-        ticker = feed.get("tickers", symbol=symbol)["list"][0]
-        if not float(ticker["turnover24h"]) >= settings.min_bybit_volume_usdt:
-            return False
+        dynamic = symbol not in SYMBOLS
+        if dynamic:
+            ticker = feed.get("tickers", symbol=symbol)["list"][0]
+            if not float(ticker["turnover24h"]) >= settings.min_bybit_volume_usdt:
+                return False
         period = settings.correlation_period
         now = int(time.time())
         start = now - now % CANDLE_SECONDS
@@ -155,12 +157,16 @@ def entry_market_valid(symbol, settings, positions):
             heikin_ashi(rows, start)
             return returns(sorted(rows, key=lambda row: int(row[0])), period)
 
-        candidate = changes(symbol)
-        if abs(correlation(candidate, changes("BTCUSDT"))) > settings.max_btc_correlation:
+        limits = {name: settings.max_pair_correlation for name, _ in positions}
+        if dynamic:
+            limits["BTCUSDT"] = min(settings.max_btc_correlation, limits.get("BTCUSDT", 1))
+        if symbol in limits:
             return False
-        for other in {name for name, _ in positions} - set(SYMBOLS):
-            if abs(correlation(candidate, changes(other))) > settings.max_pair_correlation:
-                return False
+        if limits:
+            candidate = changes(symbol)
+            for other, limit in limits.items():
+                if abs(correlation(candidate, changes(other))) > limit:
+                    return False
         return book_quality(feed, symbol, settings) is not None
     finally:
         feed.close()

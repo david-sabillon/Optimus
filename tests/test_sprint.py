@@ -31,7 +31,7 @@ def data(*prices, invert=False, baseline=1, wick=120):
 
 
 def params(**overrides):
-    defaults = dict(status=0, direccion="bajista", trade_now=False, qty=3, url="orders",
+    defaults = dict(status=0, direccion="bajista", trade_now=False, url="orders",
                     url_position="positions", api_key_valeria="", api_secret_valeria="",
                     tg_bot_token="", tg_chat_id="")
     return SimpleNamespace(**(defaults | overrides))
@@ -67,11 +67,14 @@ class Conditions(unittest.TestCase):
     @patch("trade_conditions.write_messages")
     @patch("trade_conditions.send_order_to_bybit", return_value=True)
     @patch("trade_conditions.open_usdt_positions", return_value=set())
-    @patch("risk.get_kline_data", return_value=[[0, 0, 0, 0, 100]])
+    @patch("trade_conditions.entry_market_valid", return_value=True)
+    @patch("risk.time.time", return_value=START)
+    @patch("risk.get_kline_data", return_value=[
+        [(START - i * BLOCK) * 1000, 100, 125, 100, 100] for i in range(16)])
     @patch("risk.get_linear_instrument", return_value={"priceFilter": {"tickSize": 1}, "lotSizeFilter": {
         "qtyStep": 1, "minOrderQty": 1, "maxMktOrderQty": 100, "minNotionalValue": 5}})
-    def test_protections(self, instrument, candles, positions, order, *_):
-        settings = SimpleNamespace(**(RISK_DEFAULTS | {"dynamic_qty": False}))
+    def test_protections(self, instrument, candles, clock, market, positions, order, *_):
+        settings = SimpleNamespace(**RISK_DEFAULTS)
         for direction, side, stop, target in [("alcista", "Buy", 50, 150), ("bajista", "Sell", 150, 50)]:
             p = params(status=1, direccion=direction)
             self.assertTrue(enter_position("A", direction, p, settings, set()))

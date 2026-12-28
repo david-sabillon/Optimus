@@ -1,7 +1,5 @@
-from types import SimpleNamespace
 import requests
 from pathlib import Path
-import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -94,46 +92,3 @@ def write_messages(messages):
 
     with activity_file.open("a", encoding="utf-8") as file:
         file.write(messages + "\n")
-
-def parameters_file():
-    parameter_file = Path(__file__).with_name("parameters.json")
-
-    with parameter_file.open("r", encoding="utf-8") as file:
-        parameters = json.load(file)
-
-    return SimpleNamespace(
-    symbol = parameters["symbol"],
-    crypto = parameters["crypto"],
-    api_key = parameters["api_key"],
-    api_secret = parameters["api_secret"],
-    software = parameters["software"],
-    qty = parameters["qty"],
-    url = parameters["url"],
-    url_position = parameters["url_position"],
-    tg_bot_token = parameters["bot_token"],
-    tg_chat_id = parameters["chat_id"])
-
-def thresholds(symbol, qty, max_threshold):
-    """Devuelve los precios objetivo para una pérdida o ganancia de 150 USD.
-
-    Para contratos lineales, el PnL se calcula como ``qty * variación_de_precio``.
-    """
-    from bybit_modules import get_kline_data
-    max_loss_profit = max_threshold
-    qty = float(qty)
-    if qty <= 0:
-        raise ValueError("qty debe ser mayor que cero")
-
-    kline_data = get_kline_data(symbol, interval=240, limit=1)
-    if not kline_data:
-        raise ValueError(f"thresholds: No se recibió precio actual para {symbol}")
-
-    # El campo de cierre de la vela en curso contiene su último precio negociado.
-    current_price = float(kline_data[0][4])
-    price_variation = max_loss_profit / qty
-
-    high = current_price + price_variation
-    low = current_price - price_variation
-    return high, low
-
-

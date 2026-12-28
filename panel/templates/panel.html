@@ -49,7 +49,8 @@
         <article id="asset-{{ asset.key }}" class="asset-row" data-asset="{{ asset.key }}" data-symbol="{{ asset.symbol }}">
           <div>
             <a class="symbol" href="{{ asset.chart }}" target="_blank" rel="noopener noreferrer" title="Abrir en TradingView">{{ asset.symbol }} ↗</a>
-            <a class="config-link" href="#config-{{ asset.key }}">Ajustes{% if asset.dynamic %} · Dinámico{% endif %}</a>
+            {% if asset.dynamic %}<span class="config-link">Dinámico</span>
+            {% else %}<a class="config-link" href="#config-{{ asset.key }}">Ajustes</a>{% endif %}
             {% if asset.suspended %}<small class="market-suspended">Entrada suspendida</small>{% endif %}
             <span class="signal" data-phase="{{ asset.signal.phase }}" data-direction="{{ asset.signal.direction }}" {% if not asset.signal %}hidden{% endif %}>{{ asset.signal.label }}</span>
           </div>
@@ -90,15 +91,17 @@
         </form>
       </details>
       <details id="market-settings">
-        <summary>Mercado dinámico · Bybit</summary>
+        <summary>Mercado dinámico y controles de entrada · Bybit</summary>
         <form class="settings-form" method="post" action="{% url 'update_market' %}" data-settings-form>
           {% csrf_token %}
+          <p>Todos los activos usan cantidad por ATR, límites de spread y deslizamiento, y control de correlación con posiciones abiertas.</p>
           <p>Los contratos nuevos empiezan apagados. Usan la cuenta y Telegram de BTCUSDT. Al pausar la selección se siguen gestionando las salidas de Optimus.</p>
           <div class="fields">{{ market_form.as_div }}</div>
           <button type="submit" class="save">Guardar filtros de mercado</button>
         </form>
       </details>
       {% for asset in assets %}
+      {% if asset.form %}
       <details id="config-{{ asset.key }}">
         <summary>{{ asset.symbol }}</summary>
         <form class="settings-form" method="post" action="{% url 'update_asset' asset.key 'ajustes' %}" data-settings-form>
@@ -107,6 +110,7 @@
           <button type="submit" class="save">Guardar ajustes</button>
         </form>
       </details>
+      {% endif %}
       {% endfor %}
     </section>
     <div id="feedback" role="status" aria-live="polite"></div>

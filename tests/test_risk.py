@@ -32,7 +32,7 @@ class RiskTests(TestCase):
         self.settings = SimpleNamespace(**RISK_DEFAULTS)
 
     def plan(self, long=True):
-        return tuple(map(Decimal, entry_prices("BTCUSDT", long, 3, self.settings)))
+        return tuple(map(Decimal, entry_prices("BTCUSDT", long, self.settings)))
 
     def test_long_short_and_ratio(self):
         self.assertEqual(self.plan(), (Decimal("0.15"), 99000, 101000))
@@ -60,10 +60,9 @@ class RiskTests(TestCase):
         with self.assertRaises(ValueError):
             price_and_atr(candles(100, 0), 14, NOW)
 
-    def test_manual_over_cap_rejected(self):
+    def test_legacy_switch_cannot_disable_atr(self):
         self.settings.dynamic_qty = False
-        with self.assertRaises(ValueError):
-            self.plan()
+        self.assertEqual(self.plan(), (Decimal("0.15"), 99000, 101000))
 
     @patch("bybit_modules.requests.get")
     def test_paginated_positions(self, get):
@@ -82,7 +81,8 @@ class RiskTests(TestCase):
     @patch("trade_conditions.send_order_to_bybit", return_value=True)
     @patch("trade_conditions.open_usdt_positions", return_value={("A", "Buy"), ("B", "Sell")})
     def test_accepted_orders_count_before_exchange_refresh(self, positions, order, *_):
-        params = SimpleNamespace(status=1, direccion="alcista", qty=0, url="orders",
+        self.enterContext(patch("trade_conditions.entry_market_valid", return_value=True))
+        params = SimpleNamespace(status=1, direccion="alcista", url="orders",
                                  api_key_valeria="", api_secret_valeria="", tg_bot_token="", tg_chat_id="")
         accepted = set()
         self.assertTrue(enter_position("C", "alcista", params, self.settings, accepted))

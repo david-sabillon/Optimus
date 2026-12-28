@@ -72,7 +72,7 @@ class MarketTests(TestCase):
         self.feed = FakeFeed()
         self.enterContext(patch("main.log"))
         write_config(directory / "global_parameters.json", {"system_on": True}, create_mode=0o600)
-        account = dict(symbol="BTCUSDT", asset="BTC", crypto="USDT", qty=0.5, software="test",
+        account = dict(symbol="BTCUSDT", asset="BTC", crypto="USDT", software="test",
                        url_demo="demo", url_position_demo="positions", bot_token="secret", chat_id="test",
                        status=1, trade_now=True)
         account["api_key_valeria"] = account["api_secret_valeria"] = "test-key"
@@ -136,7 +136,8 @@ class MarketTests(TestCase):
     def test_panel_and_separate_config(self):
         self.publish(NOW, ["AAAUSDT"])
         p = params.get_parameters("AAAUSDT")
-        self.assertEqual((p.status, p.trade_now, p.qty), (0, False, 0))
+        self.assertEqual((p.status, p.trade_now), (0, False))
+        self.assertNotIn("qty", vars(p))
         self.assertEqual(p.api_key_valeria, "test-key")
         path = params.asset_path("AAAUSDT")
         self.assertNotIn("secret", path.read_text())
@@ -145,6 +146,9 @@ class MarketTests(TestCase):
         response = self.client.get("/", HTTP_HOST="localhost")
         for label in ("Mercado dinámico", "Historial de mercado", "Seleccionado", "AAAUSDT", "max_btc_correlation"):
             self.assertContains(response, label)
+        self.assertNotContains(response, 'name="qty"')
+        self.assertNotContains(response, 'name="dynamic_qty"')
+        self.assertNotContains(response, 'href="#config-aaausdt"')
         self.client.post("/activos/aaausdt/estado/", {"status": 1}, HTTP_HOST="localhost")
         self.client.post("/activos/aaausdt/operar/", {"trade_now": "true"}, HTTP_HOST="localhost")
         self.assertEqual(params.consume_trade_now("AAAUSDT"), "alcista")
@@ -223,3 +227,27 @@ class MarketTests(TestCase):
         enter.assert_called_once()
         disable.assert_called_once_with(p.symbol)
         self.assertEqual(market_store.members(self.db)[p.symbol]["managed_side"], "Buy")
+
+    @patch("market_data.MarketFeed")
+    @patch("market_data.time.time", return_value=NOW + 90)
+    def test_permanent_and_dynamic_share_position_checks(self, _, factory):
+        factory.return_value.get.side_effect = self.feed.get
+        validate = market_data.entry_market_valid
+        self.assertTrue(validate("BTCUSDT", SETTINGS, set()))
+        self.assertTrue(validate("CLUSDT", SETTINGS, {("BTCUSDT", "Buy")}))
+        self.assertFalse(validate("CLUSDT", SETTINGS, {("TSLAUSDT", "Sell")}))
+        self.assertFalse(validate("AAAUSDT", SETTINGS, {("CLUSDT", "Buy")}))
+        self.assertFalse(validate("BTCUSDT", SETTINGS, {("CCCUSDT", "Sell")}))
+        factory.return_value.get.side_effect = None
+        factory.return_value.get.return_value = {"b": [[100, 1]], "a": [[100.01, 1]]}
+        self.assertFalse(validate("BTCUSDT", SETTINGS, set()))
+
+    @patch("trade_conditions.open_usdt_positions", return_value=set())
+    @patch("trade_conditions.entry_market_valid", return_value=False)
+    @patch("trade_conditions.send_order_to_bybit")
+    @patch("trade_conditions.write_messages")
+    def test_permanent_order_blocked(self, log, order, validate, positions):
+        p = params.get_parameters("BTCUSDT")
+        self.assertFalse(enter_position("BTCUSDT", "alcista", p, SETTINGS, set()))
+        validate.assert_called_once_with("BTCUSDT", SETTINGS, set())
+        order.assert_not_called()

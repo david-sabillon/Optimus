@@ -49,12 +49,12 @@ def enter_position(symbol, direction, parameters, settings, accepted):
     if len(positions) >= limit or any(name == symbol for name, _ in positions):
         write_messages(f"{symbol} Entrada omitida por límite de posiciones o posición existente.")
         return False
-    if getattr(parameters, "dynamic", False) and not entry_market_valid(symbol, settings, positions):
+    if not entry_market_valid(symbol, settings, positions):
         write_messages(f"{symbol} Entrada omitida por liquidez o correlación.")
         return False
     long = direction == "alcista"
     side = "Buy" if long else "Sell"
-    qty, stop, target = entry_prices(symbol, long, parameters.qty, settings)
+    qty, stop, target = entry_prices(symbol, long, settings)
     sent = send_order_to_bybit(
         symbol, side, parameters.api_key_valeria, parameters.api_secret_valeria,
         qty=qty, url=parameters.url, stoploss=stop, takeprofit=target,

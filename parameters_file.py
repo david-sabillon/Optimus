@@ -9,7 +9,6 @@ JSON_DIR = Path(__file__).parent / "json_parameters"
 
 RISK_DEFAULTS = {
     "max_threshold": 150,
-    "dynamic_qty": True,
     "risk_atr_period": 14,
     "risk_atr_multiplier": 2.0,
     "max_position_value": 15000,
@@ -61,7 +60,7 @@ def create_dynamic_config(symbol):
         previous = read_config(path) if path.exists() else {}
         write_config(path, {
             "symbol": symbol, "asset": symbol[:-4], "crypto": "USDT",
-            "url_tradingview": tradingview_url(symbol), "qty": previous.get("qty", 0),
+            "url_tradingview": tradingview_url(symbol),
             "status": 0, "trade_now": False, "direccion": previous.get("direccion", "alcista"),
         }, create_mode=0o600)
 
@@ -78,7 +77,7 @@ def get_parameters(symbol: str) -> SimpleNamespace:
     if dynamic:
         account = read_config(JSON_DIR / "parameters_btcusdt.json")
         parameters = account | {key: parameters[key] for key in (
-            "symbol", "asset", "crypto", "url_tradingview", "status", "trade_now", "qty", "direccion"
+            "symbol", "asset", "crypto", "url_tradingview", "status", "trade_now", "direccion"
         )}
 
     return SimpleNamespace(
@@ -93,7 +92,6 @@ def get_parameters(symbol: str) -> SimpleNamespace:
         api_key_valeria=parameters["api_key_valeria"],
         api_secret_valeria=parameters["api_secret_valeria"],
         software=parameters["software"],
-        qty=parameters["qty"],
         url=parameters["url_demo"],
         url_position=parameters["url_position_demo"],
         tg_bot_token=parameters["bot_token"],

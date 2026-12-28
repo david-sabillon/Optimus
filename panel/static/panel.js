@@ -166,8 +166,8 @@ for (const row of document.querySelectorAll("[data-asset]")) {
   });
 
   charts.set(row.dataset.symbol, row.querySelector(".symbol"));
-  const configLink = row.querySelector(".config-link");
-  configLink.addEventListener("click", () => {
+  const configLink = row.querySelector("a.config-link");
+  configLink?.addEventListener("click", () => {
     document.getElementById(configLink.hash.slice(1)).open = true;
   });
 }
