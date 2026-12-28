@@ -1,3 +1,4 @@
+import json
 import logging
 import sqlite3
 import time
@@ -5,6 +6,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from django import forms
+from django.core.paginator import Paginator
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -12,8 +14,9 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.csrf import csrf_failure as default_csrf_failure
 
 from config_storage import configuration_lock, read_config, write_config
-from parameters_file import JSON_DIR, RISK_DEFAULTS, SPRINT_DEFAULTS, tradingview_url
-from scanner import snapshot
+import market_store
+import scanner
+from parameters_file import JSON_DIR, MARKET_DEFAULTS, RISK_DEFAULTS, SPRINT_DEFAULTS, tradingview_url
 
 DIRECTIONS = [("alcista", "Alcista"), ("bajista", "Bajista")]
 logger = logging.getLogger(__name__)
@@ -40,8 +43,11 @@ class TradeNowForm(forms.Form):
     )
 
 
-class AssetSettingsForm(forms.Form):
+class DynamicSettingsForm(forms.Form):
     qty = forms.FloatField(label="Cantidad manual (sin cálculo dinámico)", min_value=0)
+
+
+class AssetSettingsForm(DynamicSettingsForm):
     asset = forms.CharField(label="Activo base")
     crypto = forms.CharField(label="Moneda de cotización")
     software = forms.CharField(label="Software", required=False)
@@ -71,25 +77,56 @@ class GlobalSettingsForm(forms.Form):
                                        min_value=1, max_value=100)
 
 
-def asset_paths():
-    return {
+class MarketSettingsForm(forms.Form):
+    dynamic_market = forms.BooleanField(label="Explorar criptomonedas de Bybit", required=False)
+    max_dynamic_assets = forms.IntegerField(label="Selección máxima por ciclo", min_value=1, max_value=100)
+    market_grace_hours = forms.IntegerField(label="Horas de gracia", min_value=1)
+    min_contract_days = forms.IntegerField(label="Antigüedad mínima en días", min_value=0)
+    min_bybit_volume_usdt = forms.FloatField(label="Volumen mínimo 24 h (USDT)", min_value=1)
+    max_spread_pct = forms.FloatField(label="Spread máximo (%)", min_value=0.001, max_value=100)
+    max_slippage_pct = forms.FloatField(label="Deslizamiento máximo (%)", min_value=0.001, max_value=100)
+    correlation_period = forms.IntegerField(label="Correlación · Velas 4H", min_value=42, max_value=998)
+    max_btc_correlation = forms.FloatField(label="Correlación absoluta máxima con BTC", min_value=0, max_value=1)
+    max_pair_correlation = forms.FloatField(label="Correlación máxima entre candidatos", min_value=0, max_value=1)
+
+
+def market_state(history=False):
+    try:
+        return market_store.overview(scanner.DB_PATH, history)
+    except (OSError, sqlite3.Error):
+        logger.exception("No se pudo leer el mercado dinámico")
+        return {}, None, []
+
+
+def asset_paths(current=None):
+    if current is None:
+        current, _, _ = market_state()
+    paths = {
         path.stem.removeprefix("parameters_"): path
         for path in sorted(JSON_DIR.glob("parameters_*.json"))
     }
+    for symbol in current:
+        key = symbol.lower()
+        path = JSON_DIR / "dynamic" / f"parameters_{key}.json"
+        if path.is_file():
+            paths.setdefault(key, path)
+    return paths
 
 
 @require_GET
 def trade_requests(request):
     states = {}
-    for key, path in asset_paths().items():
+    current, run, _ = market_state()
+    for key, path in asset_paths(current).items():
         config = read_config(path)
         states[key] = {"status": config["status"], "trade_now": config.get("trade_now") is True}
-    return JsonResponse(states, headers={"Cache-Control": "no-store"})
+    return JsonResponse(states, headers={"Cache-Control": "no-store",
+                                         "X-Market-Run": str(run["checked"] if run else 0)})
 
 
 def scanner_state(page=None):
     try:
-        signals, history, more = snapshot(int(time.time()), page)
+        signals, history, more = scanner.snapshot(int(time.time()), page)
     except (OSError, sqlite3.Error):
         logger.exception("No se pudo leer el seguimiento Sprint.")
         return {"signals": {}, "history": [], "more": False, "message": "Seguimiento Sprint no disponible."}
@@ -123,8 +160,13 @@ def scanner_results(request):
 @require_GET
 def dashboard(request):
     scan = scanner_state()
+    current, run, events = market_state(history=True)
+    config_global = MARKET_DEFAULTS | RISK_DEFAULTS | SPRINT_DEFAULTS | read_config(JSON_DIR / "global_parameters.json")
+    now = int(time.time())
+    for item in current.values():
+        item["eligible"] = config_global["dynamic_market"] and market_store.entry_allowed(item, now)
     assets = []
-    for key, path in asset_paths().items():
+    for key, path in asset_paths(current).items():
         config = read_config(path)
         assets.append({
             "key": key,
@@ -134,12 +176,42 @@ def dashboard(request):
             "status": config["status"],
             "direction": config.get("direccion", "alcista"),
             "trade_now": config.get("trade_now") is True,
-            "form": AssetSettingsForm(initial=config, auto_id=f"config_{key}_%s"),
+            "dynamic": path.parent != JSON_DIR,
+            "suspended": path.parent != JSON_DIR and not current[config["symbol"]]["eligible"],
+            "form": (DynamicSettingsForm if path.parent != JSON_DIR else AssetSettingsForm)(
+                initial=config, auto_id=f"config_{key}_%s"),
         })
+
+    def local_date(stamp):
+        return datetime.fromtimestamp(stamp, ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y %H:%M")
+
+    for item in current.values():
+        item["values"] = json.loads(item["metrics"])
+        item["last_date"] = local_date(item["last_selected"])
+        item["chart"] = tradingview_url(item["symbol"])
+        if item["last_selected"] == item["checked"]:
+            item["state"] = "Seleccionado"
+        elif now - item["last_selected"] < config_global["market_grace_hours"] * 3600:
+            item["state"] = "En gracia"
+        else:
+            item["state"] = "Retenido"
+    page = Paginator(events, 50).get_page(request.GET.get("market_page"))
+    for event in page:
+        event["chart"] = tradingview_url(event["symbol"])
+        event["duration"] = ((event["retired"] or now) - event["joined"]) // 3600
+        event["start_date"] = local_date(event["joined"])
+        event["end_date"] = local_date(event["retired"]) if event["retired"] else "En seguimiento"
+    if run:
+        run["date"] = local_date(run["checked"])
     return render(request, "panel.html", {
+        "market_form": MarketSettingsForm(initial=config_global),
+        "market_enabled": config_global["dynamic_market"],
+        "market_run": run,
+        "market_rows": sorted(current.values(), key=lambda row: (-row["last_selected"], -row["values"]["score"])),
+        "market_events": page,
         "assets": assets,
         "scanner_message": scan["message"],
-        "global_form": GlobalSettingsForm(initial=RISK_DEFAULTS | SPRINT_DEFAULTS | read_config(JSON_DIR / "global_parameters.json")),
+        "global_form": GlobalSettingsForm(initial=config_global),
     })
 
 
@@ -175,6 +247,8 @@ def update_asset(request, asset, section):
         "estado": StatusForm, "direccion": DirectionForm,
         "operar": TradeNowForm, "ajustes": AssetSettingsForm,
     }
+    if path and path.parent != JSON_DIR:
+        forms_by_section["ajustes"] = DynamicSettingsForm
     form_class = forms_by_section.get(section)
     if path is None or form_class is None:
         raise Http404
@@ -184,3 +258,8 @@ def update_asset(request, asset, section):
 @require_POST
 def update_global(request):
     return save(request, JSON_DIR / "global_parameters.json", GlobalSettingsForm(request.POST))
+
+
+@require_POST
+def update_market(request):
+    return save(request, JSON_DIR / "global_parameters.json", MarketSettingsForm(request.POST))

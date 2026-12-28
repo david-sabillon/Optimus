@@ -48,6 +48,8 @@ const assetFilters = document.querySelector(".asset-filters");
 const emptyFilter = document.querySelector("#filter-empty");
 const scannerStatus = document.querySelector("[data-scanner-url]");
 const assetList = document.querySelector("[data-trade-requests]");
+const marketPanel = document.querySelector("#market");
+const marketHistory = document.querySelector("#market-history");
 const historyPanel = document.querySelector("#history");
 const previousPage = document.querySelector("#previous-page");
 const nextPage = document.querySelector("#next-page");
@@ -62,7 +64,9 @@ let selectedFilter = "all";
 
 function applyAssetFilter() {
   historyPanel.hidden = selectedFilter !== "history";
-  assetList.hidden = !historyPanel.hidden;
+  marketPanel.hidden = selectedFilter !== "market";
+  marketHistory.hidden = selectedFilter !== "market-history";
+  assetList.hidden = !historyPanel.hidden || !marketPanel.hidden || !marketHistory.hidden;
   if (assetList.hidden) return;
   let visible = 0;
   for (const controls of assetControls.values()) {
@@ -186,12 +190,34 @@ for (const row of document.querySelectorAll("[data-asset]")) {
   }
 }
 
+document.querySelectorAll("[data-show-asset]").forEach(link => {
+  link.addEventListener("click", () => assetFilters.querySelector('[data-asset-filter="all"]').click());
+});
+marketPanel.querySelector('a[href="#market-settings"]').addEventListener("click", () => {
+  document.querySelector("#market-settings").open = true;
+});
+
+const restoredFilter = sessionStorage.getItem("optimus-filter");
+sessionStorage.removeItem("optimus-filter");
+const startFilter = restoredFilter || (location.hash === "#market-history" ? "market-history" : "all");
+for (const button of assetFilters.querySelectorAll("[data-asset-filter]")) {
+  if (button.dataset.assetFilter === startFilter) button.click();
+}
+
+const dirtyForms = new Set();
 setInterval(async () => {
-  if (!assetControls.size || document.hidden) return;
+  if (document.hidden) return;
   const versions = new Map(Array.from(assetControls, ([asset, controls]) => [asset, controls.version()]));
   try {
     const response = await panelFetch(document.querySelector("[data-trade-requests]").dataset.tradeRequests);
     if (!response.ok) return;
+    const run = response.headers.get("X-Market-Run");
+    if (run && run !== assetList.dataset.marketRun && !dirtyForms.size &&
+        !document.querySelector("form :focus, button[type=submit]:disabled:not(.trade-button)")) {
+      sessionStorage.setItem("optimus-filter", selectedFilter);
+      location.reload();
+      return;
+    }
     const states = await response.json();
     for (const [asset, controls] of assetControls) {
       if (states[asset]) controls.update(states[asset], versions.get(asset));
@@ -253,8 +279,15 @@ async function refreshScanner() {
 setInterval(refreshScanner, 15000);
 
 for (const form of document.querySelectorAll("[data-settings-form]")) {
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("input", () => dirtyForms.add(form));
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    save(form, event.submitter || form.querySelector("button"));
+    if (await save(form, event.submitter || form.querySelector("button"))) {
+      dirtyForms.delete(form);
+      if (form.closest("#market-settings") && !dirtyForms.size) {
+        sessionStorage.setItem("optimus-filter", "market");
+        location.reload();
+      }
+    }
   });
 }

@@ -3,13 +3,18 @@ from decimal import DecimalException
 import sqlite3
 import time
 
-from bybit_modules import get_kline_data, is_position_open, send_close_to_bybit, get_position_pnl
+import market
+import market_store
+from bybit_modules import open_usdt_positions, get_kline_data, is_position_open, send_close_to_bybit, get_position_pnl
 from calculations import CANDLE_SECONDS, HISTORICAL_CANDLES, heikin_ashi
 from miscelaneos import send_telegram_notification, write_messages
 from parameters_file import consume_trade_now, disable_asset, get_parameters, get_global_parameters
 from scanner import database, evaluate, monitored_symbols
 from symbols import SYMBOLS
 from trade_conditions import enter_position
+
+
+CYCLE_ERRORS = (ValueError, DecimalException, TypeError, IndexError, KeyError, OSError, RuntimeError, sqlite3.Error)
 
 
 def log(message):
@@ -31,22 +36,26 @@ def check_exit(symbol, side, closed, params):
     send_telegram_notification(message, params.tg_bot_token, params.tg_chat_id)
 
 
-def check_symbol(db, symbol, now, settings, full_scan, accepted):
+def check_symbol(db, symbol, now, settings, full_scan, accepted, *, member=None, data=None):
     params = get_parameters(symbol)
-    data = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES, max_retries=2)
+    if data is None:
+        data = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES, max_retries=2)
     bars = heikin_ashi(data, now - now % CANDLE_SECONDS)
 
     # Las salidas son independientes de la detección y del estado de las entradas.
     side = None
-    if full_scan or (params.status == 1 and params.trade_now):
+    if (full_scan and member is None) or (params.status == 1 and (params.trade_now or full_scan)):
         side = is_position_open(symbol, params.api_key_valeria, params.api_secret_valeria, params.url_position)
-        if full_scan and side in ("Buy", "Sell"):
+        if member is None and full_scan and side in ("Buy", "Sell"):
             check_exit(symbol, side, bars[-2], params)
 
-    signal = evaluate(db, symbol, bars, now, settings, full_scan=full_scan)
+    # Un símbolo retenido solo por posición o señal no inicia más patrones tras el plazo.
+    in_window = member is None or now - member["last_selected"] < settings.market_grace_hours * 3600
+    signal = evaluate(db, symbol, bars, now, settings, full_scan=full_scan and in_window)
+    eligible = member is None or market_store.entry_allowed(member, now)
     if signal and signal.notify:
-        message = (f"{symbol} · Señal Sprint a,b,c {signal.direction} en HA 4H. "
-                   "Disponible en Operar ahora.")
+        detail = "Disponible en Operar ahora." if eligible else "Entrada suspendida por filtros de mercado."
+        message = f"{symbol} · Señal Sprint a,b,c {signal.direction} en HA 4H. {detail}"
         delivered = send_telegram_notification(message, params.tg_bot_token, params.tg_chat_id)
         log(message if delivered else f"{message} Telegram no confirmó el envío.")
 
@@ -60,11 +69,73 @@ def check_symbol(db, symbol, now, settings, full_scan, accepted):
             return
 
     if signal and (params.trade_now or signal.closed) and signal.direction == params.direccion:
+        if not eligible:
+            log(f"{symbol} Entrada omitida. Sin validación de mercado vigente.")
+            return
         if enter_position(symbol, signal.direction, params, settings, accepted):
+            if member:
+                market_store.set_managed(db, symbol, "Buy" if signal.direction == "alcista" else "Sell")
             disable_asset(symbol)
     elif full_scan:
         disable_asset(symbol)
         log(f"{symbol} Sin señal Sprint en la dirección seleccionada al cierre de 4H. Activo apagado.")
+
+
+def dynamic_exits(db, current, now):
+    """Solo cerrar posiciones abiertas por Optimus, nunca por descubrir un símbolo."""
+    for symbol, row in current.items():
+        if not row["managed_side"]:
+            continue
+        try:
+            params = get_parameters(symbol)
+            side = is_position_open(symbol, params.api_key_valeria, params.api_secret_valeria, params.url_position)
+            if side is False:
+                market_store.set_managed(db, symbol, None)
+            elif side == row["managed_side"]:
+                rows = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES, max_retries=2)
+                bars = heikin_ashi(rows, now - now % CANDLE_SECONDS)
+                check_exit(symbol, side, bars[-2], params)
+        except CYCLE_ERRORS as error:
+            log(f"{symbol} Error al comprobar salida dinámica: {error}")
+
+
+def run_dynamic(db, now, full_scan, accepted):
+    settings = get_global_parameters()
+    if not settings.system_on:
+        return
+    current = market_store.members(db)
+    if full_scan:
+        dynamic_exits(db, current, now)
+    if not getattr(settings, "dynamic_market", False):
+        return
+
+    samples = {}
+    if full_scan:
+        positions = None
+        if current:
+            try:
+                positions = {symbol for symbol, _ in open_usdt_positions(get_parameters("BTCUSDT"))}
+            except CYCLE_ERRORS as error:
+                log(f"No se retirarán activos sin confirmar posiciones: {error}")
+        try:
+            samples = market.refresh(db, now, settings, positions)
+            current = market_store.members(db)
+        except CYCLE_ERRORS as error:
+            market_store.record_failure(db, now, error)
+            current = market_store.members(db)
+            log(f"Se mantiene la selección anterior: {error}")
+    monitored = monitored_symbols(db)
+    for symbol, member in current.items():
+        if not full_scan and symbol not in monitored:
+            continue
+        try:
+            settings = get_global_parameters()
+            if not settings.system_on or not settings.dynamic_market:
+                return
+            check_symbol(db, symbol, now, settings, full_scan, accepted,
+                         member=member, data=samples.get(symbol))
+        except CYCLE_ERRORS as error:
+            log(f"{symbol} Error de seguimiento dinámico: {error}")
 
 
 def run_cycle(db, symbols, now):
@@ -79,9 +150,13 @@ def run_cycle(db, symbols, now):
             settings = get_global_parameters()
             if settings.system_on:
                 check_symbol(db, symbol, now, settings, full_scan, accepted)
-        except (ValueError, DecimalException, TypeError, IndexError, KeyError, OSError, RuntimeError,
-                sqlite3.Error) as error:
+        except CYCLE_ERRORS as error:
             log(f"{datetime.fromtimestamp(now):%Y-%m-%d %H:%M}: Error al procesar {symbol}: {error}")
+
+    try:
+        run_dynamic(db, now, full_scan, accepted)
+    except CYCLE_ERRORS as error:
+        log(f"Error en el mercado dinámico: {error}")
 
 
 def activacion(symbols):

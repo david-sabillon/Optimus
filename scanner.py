@@ -5,6 +5,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 
 from calculations import CANDLE_SECONDS
+import market_store
 from parameters_file import JSON_DIR
 from trade_conditions import sprint_direction
 
@@ -36,6 +37,7 @@ def database():
             CREATE UNIQUE INDEX IF NOT EXISTS monitoring
                 ON patterns(symbol) WHERE phase != 'done';
         """)
+        market_store.initialize(db)
         yield db
 
 

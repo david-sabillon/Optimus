@@ -2,6 +2,7 @@ from datetime import datetime
 from statistics import mean
 
 from bybit_modules import open_usdt_positions, send_order_to_bybit
+from market_data import entry_market_valid
 from risk import entry_prices
 from miscelaneos import write_messages, send_telegram_notification
 
@@ -47,6 +48,9 @@ def enter_position(symbol, direction, parameters, settings, accepted):
     positions = open_usdt_positions(parameters) | accepted
     if len(positions) >= limit or any(name == symbol for name, _ in positions):
         write_messages(f"{symbol} Entrada omitida por límite de posiciones o posición existente.")
+        return False
+    if getattr(parameters, "dynamic", False) and not entry_market_valid(symbol, settings, positions):
+        write_messages(f"{symbol} Entrada omitida por liquidez o correlación.")
         return False
     long = direction == "alcista"
     side = "Buy" if long else "Sell"

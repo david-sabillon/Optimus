@@ -13,6 +13,7 @@ urlpatterns = [
     path("scanner/", views.scanner_results, name="scanner_results"),
     path("solicitudes/", views.trade_requests, name="trade_requests"),
     path("activos/<str:asset>/<str:section>/", views.update_asset, name="update_asset"),
+    path("ajustes/mercado/", views.update_market, name="update_market"),
     path("ajustes/", views.update_global, name="update_global"),
     path("static/panel.css", login_not_required(serve), {"path": "panel.css", "document_root": STATICFILES_DIRS[0]}),
     path("static/panel.js", login_not_required(serve), {"path": "panel.js", "document_root": STATICFILES_DIRS[0]}),

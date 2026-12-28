@@ -176,3 +176,15 @@ input[type="checkbox"] { accent-color: var(--accent); width: 1.1rem; height: 1.1
 .logout:hover, .config-link:hover { color: var(--accent); }
 .config-link { display: block; font-size: .8rem; color: var(--muted); margin-top: .2rem; }
 .masthead { flex-wrap: wrap; gap: .75rem; }
+
+.market-summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; color: var(--muted); font-size: .9rem; }
+.market-summary a, .market-table strong { color: var(--accent); }
+.market-table { overflow-x: auto; }
+.market-table table { width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.market-table th, .market-table td { text-align: right; white-space: nowrap; padding: .8rem .7rem; }
+.market-table th { background: #182432; color: var(--muted); font-weight: 500; }
+.market-table td { border-top: 1px solid var(--line); }
+.market-table :is(td, th):first-child { text-align: left; }
+.market-table small { display: block; color: var(--muted); }
+.asset-row:target { box-shadow: inset 3px 0 var(--accent); }
+.market-suspended { display: block; color: #ffce86; margin-top: .2rem; }

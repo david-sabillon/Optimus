@@ -1,0 +1,54 @@
+<div id="market" hidden>
+  <div class="market-summary">
+    <span>
+      {% if not market_enabled %}Selección pausada · {% endif %}
+      {% if not market_run %}Pendiente del primer barrido 4H.
+      {% elif market_run.message %}Falló el barrido de {{ market_run.date }}. Se conserva la selección anterior.
+      {% else %}{{ market_run.date }} Madrid · {{ market_run.contracts }} contratos · {{ market_run.liquid }} tras filtros iniciales · {{ market_run.selected }} seleccionados{% if market_run.errors %} · {{ market_run.errors }} incompletos{% endif %}
+      {% endif %}
+    </span>
+    <a href="#market-settings">Ajustar filtros</a>
+  </div>
+  <div class="asset-list market-table">
+    <table>
+      <thead><tr><th>Activo</th><th>Estado</th><th>Puntos</th><th>Sprint<br>ATR</th><th>Residual<br>7 días</th><th>RVOL</th><th>Corr. BTC</th><th>Vol. 24 h<br>USDT</th><th>Spread</th><th>Desliz.</th><th>Última selección</th></tr></thead>
+      <tbody>
+      {% for row in market_rows %}
+        <tr>
+          <td><a class="symbol" href="{{ row.chart }}" target="_blank" rel="noopener noreferrer">{{ row.symbol }} ↗</a>
+            <a class="config-link" data-show-asset href="#asset-{{ row.symbol|lower }}">Ver controles</a></td>
+          <td>{{ row.state }}{% if row.state != 'Seleccionado' %}<small>{{ row.reason }}</small>{% endif %}{% if not row.eligible %}<small>Entrada suspendida</small>{% endif %}</td>
+          <td><strong>{{ row.values.score|floatformat:1 }}</strong></td>
+          <td>{{ row.values.intensity|floatformat:2 }}</td><td>{{ row.values.residual|floatformat:1 }} %</td>
+          <td>{{ row.values.rvol|floatformat:2 }}×</td><td>{{ row.values.corr|floatformat:2 }}</td>
+          <td>{{ row.values.volume|floatformat:"0g" }}</td>
+          <td>{% if row.values.spread != None %}{{ row.values.spread|floatformat:3 }} %{% else %}—{% endif %}</td>
+          <td>{% if row.values.slippage != None %}{{ row.values.slippage|floatformat:3 }} %{% else %}—{% endif %}</td>
+          <td>{{ row.last_date }}</td>
+        </tr>
+      {% empty %}<tr><td colspan="11">Sin contratos dinámicos en seguimiento.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="scanner-status">Puntuación sobre 100 · Sprint 30 %, movimiento independiente de BTC 25 %, volumen relativo 20 %, baja correlación 15 % y volumen negociado 10 %. Se muestran las últimas métricas disponibles.</p>
+</div>
+<div id="market-history" hidden>
+  <div class="asset-list market-table">
+    <table>
+      <thead><tr><th>Activo</th><th>Alta (Madrid)</th><th>Baja (Madrid)</th><th>Duración</th><th>Patrones a,b</th><th>Señales a,b,c</th></tr></thead>
+      <tbody>
+      {% for event in market_events %}
+        <tr><td><a class="symbol" href="{{ event.chart }}" target="_blank" rel="noopener noreferrer">{{ event.symbol }} ↗</a></td>
+          <td>{{ event.start_date }}</td><td>{{ event.end_date }}</td><td>{{ event.duration }} h</td><td>{{ event.patterns }}</td><td>{{ event.signals }}</td></tr>
+      {% empty %}<tr><td colspan="6">Sin movimientos de mercado registrados.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if market_events.has_other_pages %}
+    <div class="asset-filters history-pages">
+      {% if market_events.has_previous %}<a href="?market_page={{ market_events.previous_page_number }}#market-history">Anterior</a>{% endif %}
+      Página {{ market_events.number }}
+      {% if market_events.has_next %}<a href="?market_page={{ market_events.next_page_number }}#market-history">Siguiente</a>{% endif %}
+    </div>
+  {% endif %}
+</div>

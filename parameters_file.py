@@ -20,6 +20,19 @@ RISK_DEFAULTS = {
     "max_open_positions": 3,
 }
 
+MARKET_DEFAULTS = {
+    "dynamic_market": True,
+    "max_dynamic_assets": 30,
+    "market_grace_hours": 72,
+    "min_contract_days": 30,
+    "min_bybit_volume_usdt": 10_000_000,
+    "max_spread_pct": 0.10,
+    "max_slippage_pct": 0.20,
+    "correlation_period": 84,
+    "max_btc_correlation": 0.70,
+    "max_pair_correlation": 0.80,
+}
+
 SPRINT_DEFAULTS = {
     "sprint_candles": 4,
     "sprint_atr_period": 14,
@@ -34,18 +47,46 @@ def tradingview_url(symbol, configured=None):
     return f"https://es.tradingview.com/chart/E2jFEIh7/?symbol=BYBIT%3A{symbol}.P"
 
 
+def asset_path(symbol):
+    filename = f"parameters_{symbol.lower()}.json"
+    fixed = JSON_DIR / filename
+    return fixed if fixed.exists() else JSON_DIR / "dynamic" / filename
+
+
+def create_dynamic_config(symbol):
+    """Guarda solo preferencias locales. Las credenciales se leen de BTC en memoria."""
+    directory = JSON_DIR / "dynamic"
+    directory.mkdir(exist_ok=True)
+    with configuration_lock(directory):
+        path = asset_path(symbol)
+        if path.parent != directory:
+            raise ValueError(f"{symbol} ya tiene una configuración permanente")
+        previous = read_config(path) if path.exists() else {}
+        write_config(path, {
+            "symbol": symbol, "asset": symbol[:-4], "crypto": "USDT",
+            "url_tradingview": tradingview_url(symbol), "qty": previous.get("qty", 0),
+            "status": 0, "trade_now": False, "direccion": previous.get("direccion", "alcista"),
+        }, create_mode=0o600)
+
+
 def get_parameters(symbol: str) -> SimpleNamespace:
     """Lee los parámetros del JSON correspondiente al símbolo.
 
     Cada llamada lee el archivo desde disco, permitiendo cambios en caliente
     sin reiniciar el programa.
     """
-    parameter_file = JSON_DIR / f"parameters_{symbol.lower()}.json"
-    with parameter_file.open("r", encoding="utf-8") as file:
-        parameters = json.load(file)
+    parameter_file = asset_path(symbol)
+    parameters = read_config(parameter_file)
+    dynamic = parameter_file.parent != JSON_DIR
+    if dynamic:
+        account = read_config(JSON_DIR / "parameters_btcusdt.json")
+        parameters = account | {key: parameters[key] for key in (
+            "symbol", "asset", "crypto", "url_tradingview", "status", "trade_now", "qty", "direccion"
+        )}
 
     return SimpleNamespace(
         symbol=parameters["symbol"],
+        dynamic=dynamic,
         url_tradingview=tradingview_url(parameters["symbol"], parameters.get("url_tradingview")),
         asset=parameters["asset"],
         crypto=parameters["crypto"],
@@ -68,7 +109,7 @@ def get_parameters(symbol: str) -> SimpleNamespace:
 
 def consume_trade_now(symbol):
     """Reserva la solicitud y devuelve su dirección actual, una sola vez."""
-    path = JSON_DIR / f"parameters_{symbol.lower()}.json"
+    path = asset_path(symbol)
     with configuration_lock(path.parent):
         config = read_config(path)
         if config["status"] != 1 or config.get("trade_now") is not True:
@@ -80,7 +121,7 @@ def consume_trade_now(symbol):
 
 def disable_asset(symbol):
     """Desactiva nuevas entradas y cancela cualquier solicitud pendiente."""
-    path = JSON_DIR / f"parameters_{symbol.lower()}.json"
+    path = asset_path(symbol)
     with configuration_lock(path.parent):
         config = read_config(path)
         config.update(status=0, trade_now=False)
@@ -99,6 +140,7 @@ def get_global_parameters() -> SimpleNamespace:
         range_market=parameters["range_market"],
         system_on=parameters["system_on"],
         pnl_nr=parameters["pnl_nr"],
+        **{key: parameters.get(key, default) for key, default in MARKET_DEFAULTS.items()},
         **{key: parameters.get(key, default) for key, default in RISK_DEFAULTS.items()},
         **{key: parameters.get(key, default) for key, default in SPRINT_DEFAULTS.items()},
     )

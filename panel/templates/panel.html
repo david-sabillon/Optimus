@@ -27,7 +27,10 @@
         <button type="button" data-asset-filter="pending" aria-pressed="false">Operar ahora</button>
         <button type="button" data-asset-filter="sprint" aria-pressed="false">Patrón Sprint</button>
         <button type="button" data-asset-filter="history" aria-pressed="false">Historial de señales</button>
+        <button type="button" data-asset-filter="market" aria-pressed="false">Mercado dinámico</button>
+        <button type="button" data-asset-filter="market-history" aria-pressed="false">Historial de mercado</button>
       </div>
+      {% include "market.html" %}
       <div id="history" hidden>
         <div class="asset-list">
           <div class="asset-row history-row column-labels"><span>Activo</span><span>Fecha y hora (Madrid)</span><span>Señal</span><span>Dirección esperada</span></div>
@@ -40,13 +43,14 @@
           <button type="button" id="next-page" disabled>Siguiente</button>
         </div>
       </div>
-      <div class="asset-list" data-trade-requests="{% url 'trade_requests' %}">
+      <div class="asset-list" data-market-run="{{ market_run.checked|default:0 }}" data-trade-requests="{% url 'trade_requests' %}">
         <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span><span>Próximo ciclo</span></div>
         {% for asset in assets %}
-        <article class="asset-row" data-asset="{{ asset.key }}" data-symbol="{{ asset.symbol }}">
+        <article id="asset-{{ asset.key }}" class="asset-row" data-asset="{{ asset.key }}" data-symbol="{{ asset.symbol }}">
           <div>
             <a class="symbol" href="{{ asset.chart }}" target="_blank" rel="noopener noreferrer" title="Abrir en TradingView">{{ asset.symbol }} ↗</a>
-            <a class="config-link" href="#config-{{ asset.key }}">Ajustes</a>
+            <a class="config-link" href="#config-{{ asset.key }}">Ajustes{% if asset.dynamic %} · Dinámico{% endif %}</a>
+            {% if asset.suspended %}<small class="market-suspended">Entrada suspendida</small>{% endif %}
             <span class="signal" data-phase="{{ asset.signal.phase }}" data-direction="{{ asset.signal.direction }}" {% if not asset.signal %}hidden{% endif %}>{{ asset.signal.label }}</span>
           </div>
           <form method="post" action="{% url 'update_asset' asset.key 'estado' %}" data-switch-form>
@@ -83,6 +87,15 @@
           {% csrf_token %}
           <div class="fields">{{ global_form.as_div }}</div>
           <button type="submit" class="save">Guardar ajustes globales</button>
+        </form>
+      </details>
+      <details id="market-settings">
+        <summary>Mercado dinámico · Bybit</summary>
+        <form class="settings-form" method="post" action="{% url 'update_market' %}" data-settings-form>
+          {% csrf_token %}
+          <p>Los contratos nuevos empiezan apagados. Usan la cuenta y Telegram de BTCUSDT. Al pausar la selección se siguen gestionando las salidas de Optimus.</p>
+          <div class="fields">{{ market_form.as_div }}</div>
+          <button type="submit" class="save">Guardar filtros de mercado</button>
         </form>
       </details>
       {% for asset in assets %}
