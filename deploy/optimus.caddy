@@ -1,0 +1,6 @@
+https://ras, https://192.168.0.11 {
+	tls internal
+	@external not remote_ip private_ranges
+	respond @external 403
+	reverse_proxy 127.0.0.1:8000
+}
