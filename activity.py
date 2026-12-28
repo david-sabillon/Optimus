@@ -27,6 +27,14 @@ def context(**fields):
         _context.reset(token)
 
 
+def _console(line, stream):
+    # systemd recoge la salida de ambos servicios incluso sin una terminal interactiva.
+    try:
+        print(line, file=stream, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
 def event(action, level="INFO", **fields):
     """Un fallo de disco no debe provocar que se reintente una orden ya aceptada."""
     try:
@@ -34,6 +42,7 @@ def event(action, level="INFO", **fields):
                   "nivel": level, "evento": action, **_context.get(), **fields}
         line = json.dumps(record, ensure_ascii=False, default=str)
         line = re.sub(r"https?://[^\s\"]+", "[URL omitida]", line)
+        _console(line, sys.stdout)
         with open(f"{LOG_PATH}.lock", "a") as lock:
             flock(lock, LOCK_EX)
             if LOG_PATH.exists() and LOG_PATH.stat().st_size >= MAX_BYTES:
@@ -47,4 +56,4 @@ def event(action, level="INFO", **fields):
                     os.fchmod(fd, 0o600)
                 file.write(line + "\n")
     except (OSError, ValueError, TypeError) as error:
-        print(f"Registro no disponible ({type(error).__name__}): {action}", file=sys.stderr)
+        _console(f"Registro no disponible ({type(error).__name__}): {action}", sys.stderr)

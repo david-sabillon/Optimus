@@ -1,4 +1,5 @@
 import json
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -36,11 +37,26 @@ class ActivityTests(TestCase):
         self.assertEqual(json.loads(Path(f"{self.path}.5").read_text())["ciclo"], 2)
         self.assertFalse(Path(f"{self.path}.6").exists())
 
+    @patch("activity.sys.stdout", new_callable=StringIO)
+    def test_same_filtered_line_in_both_destinations(self, stdout):
+        activity.event("consulta", mensaje="https://example.org/privado")
+        self.assertEqual(stdout.getvalue(), self.path.read_text())
+        self.assertNotIn("privado", stdout.getvalue())
+        self.assertEqual(json.loads(stdout.getvalue())["evento"], "consulta")
+
+    @patch("activity.sys.stdout")
+    def test_broken_pipe_preserves_file(self, stdout):
+        stdout.write.side_effect = BrokenPipeError()
+        activity.event("orden")
+        self.assertEqual(json.loads(self.path.read_text())["evento"], "orden")
+
+    @patch("activity.sys.stdout", new_callable=StringIO)
     @patch("activity.sys.stderr")
-    def test_unavailable_directory(self, stderr):
+    def test_unavailable_directory(self, stderr, stdout):
         with patch.object(activity, "LOG_PATH", self.path / "missing"):
             activity.event("orden")
         stderr.write.assert_called()
+        self.assertEqual(json.loads(stdout.getvalue())["evento"], "orden")
 
     @patch("miscelaneos.requests.post", side_effect=requests.Timeout("TOKEN_PRIVADO"))
     def test_telegram_failure_omits_secrets(self, post):

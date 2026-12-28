@@ -78,7 +78,6 @@ def send_telegram_notification(message, tg_bot_token, tg_chat_id):
         # La URL de la excepción puede incluir el token del bot.
         reason = type(error).__name__
     event("telegram.sin_confirmar", "WARNING", motivo=reason)
-    print(f"Telegram no confirmó el envío ({reason}).")
     return False
 
 def write_messages(messages):

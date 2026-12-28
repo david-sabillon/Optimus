@@ -19,7 +19,6 @@ CYCLE_ERRORS = (ValueError, DecimalException, TypeError, IndexError, KeyError, O
 
 
 def log(message):
-    print(message)
     event("bot.mensaje", "ERROR" if "error" in message.lower() else "INFO", mensaje=message)
 
 
@@ -183,7 +182,6 @@ def _run_cycle(db, symbols, now):
 
 def activacion(symbols):
     event("bot.inicio", permanentes=len(symbols))
-    print("Iniciando sistema de Trading Optimus")
     started = int(time.time())
     last_hour = started // 3600 if started % 3600 >= 120 else None
     with database() as db:

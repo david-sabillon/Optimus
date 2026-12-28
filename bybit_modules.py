@@ -33,7 +33,6 @@ def get_kline_data(symbol, interval, limit, max_retries=5, wait_time=5):
             if response.status_code == 429:
                 error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} HTTP 429: Too Many Requests."
                 write_messages(error_message)
-                print(error_message)
             else:
                 response.raise_for_status()
                 payload = response.json()
@@ -45,7 +44,6 @@ def get_kline_data(symbol, interval, limit, max_retries=5, wait_time=5):
                 ret_message = payload.get("retMsg", "error desconocido")
                 error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} {ret_message} (retCode={ret_code})"
                 write_messages(error_message)
-                print(error_message)
                 if ret_code != 10006 and "too many visits" not in ret_message.lower():
                     raise RuntimeError(
                         "Bybit no devolvió velas para "
@@ -62,7 +60,6 @@ def get_kline_data(symbol, interval, limit, max_retries=5, wait_time=5):
                 f"reintento {attempt + 2}/{max_retries} en {delay} segundos."
             )
             write_messages(message_delay)
-            print(message_delay)
             time.sleep(delay)
 
         except requests.HTTPError as error:
@@ -70,7 +67,6 @@ def get_kline_data(symbol, interval, limit, max_retries=5, wait_time=5):
                 raise
             error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} HTTP 429: Too Many Requests"
             write_messages(error_message)
-            print(error_message)
             if attempt == max_retries - 1:
                 break
             delay = wait_time * (attempt + 1)
@@ -80,12 +76,10 @@ def get_kline_data(symbol, interval, limit, max_retries=5, wait_time=5):
                 f"reintento {attempt + 2}/{max_retries} en {delay} segundos."
             )
             write_messages(message_delay)
-            print(message_delay)
             time.sleep(delay)
         except requests.ConnectionError as error:
             error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} error de conexión: {error}"
             write_messages(error_message)
-            print(error_message)
             if attempt == max_retries - 1:
                 break
             delay = wait_time * (attempt + 1)
@@ -95,12 +89,10 @@ def get_kline_data(symbol, interval, limit, max_retries=5, wait_time=5):
                 f"reintento {attempt + 2}/{max_retries} en {delay} segundos."
             )
             write_messages(message_connection)
-            print(message_connection)
             time.sleep(delay)
         except requests.Timeout as error:
             error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} timeout de conexión: {error}"
             write_messages(error_message)
-            print(error_message)
             if attempt == max_retries - 1:
                 break
             delay = wait_time * (attempt + 1)
@@ -110,7 +102,6 @@ def get_kline_data(symbol, interval, limit, max_retries=5, wait_time=5):
                 f"reintento {attempt + 2}/{max_retries} en {delay} segundos."
             )
             write_messages(message_time_out)
-            print(message_time_out)
             time.sleep(delay)
 
     raise RuntimeError(
@@ -169,9 +160,7 @@ def send_order_to_bybit(symbol, side, api_key, api_secret, qty, url, stoploss, t
 
             # Bybit puede responder HTTP 200 incluso si rechaza la orden.
             if response.status_code == 200 and response.json().get("retCode") == 0:
-                sent_order = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Orden de mercado enviada exitosamente."
                 event("bybit.entrada_aceptada", simbolo=symbol, orden=order_id, lado=side, cantidad=qty)
-                print(sent_order)
                 return True
 
             try:
@@ -184,13 +173,11 @@ def send_order_to_bybit(symbol, side, api_key, api_secret, qty, url, stoploss, t
                 f"HTTP {response.status_code} - {error_detail}"
             )
             write_messages(order_error)
-            print(order_error)
 
         except Exception as e:
             exception_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                f"Error al procesar la orden (Intento {attempt + 1}/{max_retries}): {type(e).__name__}")
             write_messages(exception_error)
-            print(exception_error)
 
         # Esperar antes de reintentar
         time.sleep(wait_time)
@@ -198,7 +185,6 @@ def send_order_to_bybit(symbol, side, api_key, api_secret, qty, url, stoploss, t
     network_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                      f"No se pudo enviar la orden después de {max_retries} intentos.")
     write_messages(network_error)
-    print(network_error)
     return False
 
 def send_close_to_bybit(symbol, api_key, api_secret, url, url_position, max_retries=5, wait_time=5):
@@ -239,7 +225,6 @@ def send_close_to_bybit(symbol, api_key, api_secret, url, url_position, max_retr
             if response.status_code != 200:
                 error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error al obtener posición: HTTP {response.status_code}"
                 write_messages(error_message)
-                print(error_message)
                 time.sleep(wait_time)
                 continue
 
@@ -247,7 +232,6 @@ def send_close_to_bybit(symbol, api_key, api_secret, url, url_position, max_retr
             if data.get("retCode") != 0:
                 error_api = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error en la API: {data.get('retCode')}"
                 write_messages(error_api)
-                print(error_api)
                 time.sleep(wait_time)
                 continue
 
@@ -258,7 +242,6 @@ def send_close_to_bybit(symbol, api_key, api_secret, url, url_position, max_retr
             if size == 0:
                 no_open_position = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} No hay posiciones abiertas para cerrar."
                 write_messages(no_open_position)
-                print(no_open_position)
                 return False
 
             # Definir la orden opuesta
@@ -290,33 +273,27 @@ def send_close_to_bybit(symbol, api_key, api_secret, url, url_position, max_retr
             if response_order.status_code == 200:
                 data_order = response_order.json()
                 if data_order.get("retCode") == 0:
-                    closed_position = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Posición cerrada exitosamente."
                     event("bybit.cierre_aceptado", simbolo=symbol, lado=close_side, cantidad=size)
-                    print(closed_position)
                     return True
                 else:
                     error_api = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error en la API: {data_order.get('retCode')}"
                     write_messages(error_api)
-                    print(error_api)
 
             else:
                 close_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                                f"Error al cerrar la posición (Intento {attempt + 1}/{max_retries}): HTTP {response_order.status_code}")
                 write_messages(close_error)
-                print(close_error)
 
         except Exception as e:
             request_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                              f"Error al procesar la solicitud (Intento {attempt + 1}/{max_retries}): {type(e).__name__}")
             write_messages(request_error)
-            print(request_error)
 
         time.sleep(wait_time)
 
     close_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                    f"No se pudo cerrar la posición después de {max_retries} intentos.")
     write_messages(close_error)
-    print(close_error)
     return False
 
 def is_position_open(symbol, api_key, api_secret, url_position, max_retries=5, wait_time=3):
@@ -355,7 +332,6 @@ def is_position_open(symbol, api_key, api_secret, url_position, max_retries=5, w
             if response.status_code != 200:
                 error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error al obtener posición: HTTP {response.status_code}"
                 write_messages(error_message)
-                print(error_message)
                 time.sleep(wait_time)
                 continue
 
@@ -363,7 +339,6 @@ def is_position_open(symbol, api_key, api_secret, url_position, max_retries=5, w
             if data.get("retCode") != 0:
                 error_api = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error en la API: {data.get('retCode')}"
                 write_messages(error_api)
-                print(error_api)
                 time.sleep(wait_time)
                 continue
 
@@ -385,13 +360,11 @@ def is_position_open(symbol, api_key, api_secret, url_position, max_retries=5, w
             position_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                               f"Error al consultar la posición (Intento {attempt + 1}/{max_retries}): {type(e).__name__}")
             write_messages(position_error)
-            print(position_error)
             time.sleep(wait_time)
 
     position_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                       "No se pudo verificar la posición después de varios intentos.")
     write_messages(position_error)
-    print(position_error)
     return None
 
 def get_position_pnl(symbol, api_key, api_secret, url_position, max_retries=5, wait_time=3):
@@ -426,7 +399,6 @@ def get_position_pnl(symbol, api_key, api_secret, url_position, max_retries=5, w
             if response.status_code != 200:
                 error_message = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error al obtener P/L: HTTP {response.status_code}"
                 write_messages(error_message)
-                print(error_message)
                 time.sleep(wait_time)
                 continue
 
@@ -434,7 +406,6 @@ def get_position_pnl(symbol, api_key, api_secret, url_position, max_retries=5, w
             if data.get("retCode") != 0:
                 error_api = f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} Error en la API: {data.get('retCode')}"
                 write_messages(error_api)
-                print(error_api)
                 time.sleep(wait_time)
                 continue
 
@@ -448,13 +419,11 @@ def get_position_pnl(symbol, api_key, api_secret, url_position, max_retries=5, w
             pnl_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                          f"Error al consultar el P/L (Intento {attempt + 1}/{max_retries}): {type(e).__name__}")
             write_messages(pnl_error)
-            print(pnl_error)
             time.sleep(wait_time)
 
     pnl_error = (f"{current_time.date()} {current_time.hour}:0{current_time.minute}: {symbol} "
                  "No se pudo consultar el P/L después de varios intentos.")
     write_messages(pnl_error)
-    print(pnl_error)
     return 0
 
 
