@@ -44,7 +44,7 @@
         </div>
       </div>
       <div class="asset-list" data-market-run="{{ market_run.checked|default:0 }}" data-trade-requests="{% url 'trade_requests' %}">
-        <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span><span>Próximo ciclo</span></div>
+        <div class="asset-row column-labels"><span>Activo</span><span>Estado</span><span>Dirección</span><span>Entrada manual</span></div>
         {% for asset in assets %}
         <article id="asset-{{ asset.key }}" class="asset-row" data-asset="{{ asset.key }}" data-symbol="{{ asset.symbol }}">
           <div>
@@ -70,8 +70,8 @@
           </form>
           <form method="post" action="{% url 'update_asset' asset.key 'operar' %}" data-trade-form>
             {% csrf_token %}
-            <input type="hidden" name="trade_now" value="{% if asset.trade_now %}false{% else %}true{% endif %}">
-            <button type="submit" class="trade-button" aria-pressed="{{ asset.trade_now|yesno:'true,false' }}" {% if asset.status != 1 %}disabled{% endif %}>{% if asset.trade_now %}Cancelar solicitud{% else %}Operar ahora{% endif %}</button>
+            <input type="hidden" name="trade_now" value="true">
+            <button type="submit" class="trade-button" {% if asset.status != 1 %}disabled{% endif %}>Operar ahora</button>
           </form>
         </article>
         {% empty %}

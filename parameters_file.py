@@ -99,19 +99,6 @@ def get_parameters(symbol: str) -> SimpleNamespace:
         tg_chat_id=parameters["chat_id"]
     )
 
-def consume_trade_now(symbol):
-    """Reserva la solicitud y devuelve su dirección actual, una sola vez."""
-    path = asset_path(symbol)
-    with configuration_lock(path.parent):
-        config = read_config(path)
-        if config["status"] != 1 or config.get("trade_now") is not True:
-            return None
-        config["trade_now"] = False
-        write_config(path, config)
-    event("entrada.solicitud_consumida", simbolo=symbol, direccion=config.get("direccion", "alcista"))
-    return config.get("direccion", "alcista")
-
-
 def disable_asset(symbol):
     """Desactiva nuevas entradas y cancela cualquier solicitud pendiente."""
     path = asset_path(symbol)

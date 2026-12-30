@@ -1,6 +1,7 @@
 """Seguimiento Sprint compartido entre el ciclo de main y el panel."""
 
 import sqlite3
+from fcntl import flock, LOCK_EX
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 
@@ -61,6 +62,45 @@ def pattern_transaction(db, symbol):
         event(action, simbolo=symbol, **fields)
 
 
+@contextmanager
+def entry_lock():
+    """Serializa las entradas del panel y del bot sin bloquear las consultas del escáner."""
+    with DB_PATH.with_suffix(".sqlite3.lock").open("a") as lock:
+        flock(lock, LOCK_EX)
+        yield
+
+
+def missed_confirmation(pattern, bars):
+    return pattern["checked"] < bars[0].start or any(
+        bar.start > pattern["tail"] and bar.color == pattern["direction"]
+        for bar in bars[:-2] if bar.start + CANDLE_SECONDS > pattern["checked"]
+    )
+
+
+def confirmation_phase(bars, tail, direction):
+    if bars[-2].start > tail and bars[-2].color == direction:
+        return "closed"
+    if bars[-1].start > tail and bars[-1].color == direction:
+        return "live"
+    return "watch"
+
+
+def current_direction(db, symbol, bars, now):
+    """Valida la señal al pulsar sin consumir avisos ni adelantar el ciclo del escáner."""
+    pattern = db.execute(
+        "SELECT * FROM patterns WHERE symbol = ? AND phase != 'done'", (symbol,)
+    ).fetchone()
+    if not pattern or pattern["checked"] > now:
+        return None
+    if pattern["phase"] == "closed":
+        return pattern["direction"] if pattern["checked"] >= bars[-1].start else None
+    if missed_confirmation(pattern, bars):
+        return None
+    if confirmation_phase(bars, pattern["tail"], pattern["direction"]) != "watch":
+        return pattern["direction"]
+    return None
+
+
 def evaluate(db, symbol, bars, now, settings, *, full_scan):
     """Actualiza A,B y C en una transacción. Solo la primera C reserva el aviso."""
     live = bars[-1]
@@ -82,11 +122,7 @@ def evaluate(db, symbol, bars, now, settings, *, full_scan):
 
         if pattern:
             # Tras una interrupción, no ejecutar una confirmación que ya quedó atrás.
-            missed = pattern["checked"] < bars[0].start or any(
-                bar.start > pattern["tail"] and bar.color == pattern["direction"]
-                for bar in closed[:-1] if bar.start + CANDLE_SECONDS > pattern["checked"]
-            )
-            if missed:
+            if missed_confirmation(pattern, bars):
                 finish(db, symbol)
                 record("sprint.finalizado", motivo="seguimiento interrumpido")
                 pattern = None
@@ -106,13 +142,7 @@ def evaluate(db, symbol, bars, now, settings, *, full_scan):
         else:
             tail, direction = pattern["tail"], pattern["direction"]
 
-        if closed[-1].start > tail and closed[-1].color == direction:
-            phase = "closed"
-        elif live.start > tail and live.color == direction:
-            phase = "live"
-        else:
-            phase = "watch"
-
+        phase = confirmation_phase(bars, tail, direction)
         active = phase != "watch"
         notify = active and (not pattern or pattern["activated"] is None)
         db.execute("""

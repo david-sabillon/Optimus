@@ -71,7 +71,7 @@ class MarketTests(TestCase):
         self.db = self.enterContext(scanner.database())
         self.feed = FakeFeed()
         self.enterContext(patch("main.log"))
-        write_config(directory / "global_parameters.json", {"system_on": True}, create_mode=0o600)
+        write_config(directory / "global_parameters.json", {"system_on": True, "pnl_nr": -65}, create_mode=0o600)
         account = dict(symbol="BTCUSDT", asset="BTC", crypto="USDT", software="test",
                        url_demo="demo", url_position_demo="positions", bot_token="secret", chat_id="test",
                        status=1, trade_now=True)
@@ -150,10 +150,14 @@ class MarketTests(TestCase):
         self.assertNotContains(response, 'name="dynamic_qty"')
         self.assertNotContains(response, 'href="#config-aaausdt"')
         self.client.post("/activos/aaausdt/estado/", {"status": 1}, HTTP_HOST="localhost")
-        self.client.post("/activos/aaausdt/operar/", {"trade_now": "true"}, HTTP_HOST="localhost")
-        self.assertEqual(params.consume_trade_now("AAAUSDT"), "alcista")
-        self.assertIsNone(params.consume_trade_now("AAAUSDT"))
-        params.disable_asset("AAAUSDT")
+        with patch("main.time.time", return_value=NOW + 90), patch("main.get_kline_data", return_value=candles(NOW, 1)), \
+                patch("main.current_direction", return_value="alcista"), patch("main.is_position_open", return_value=False), \
+                patch("main.enter_position", return_value=True) as enter:
+            response = self.client.post("/activos/aaausdt/operar/", {"trade_now": "true"}, HTTP_HOST="localhost")
+            self.assertEqual(response.status_code, 302)
+            enter.assert_called_once()
+        self.assertEqual(market_store.members(self.db)["AAAUSDT"]["managed_side"], "Buy")
+        self.assertEqual(params.get_parameters("AAAUSDT").status, 0)
         self.assertEqual(params.get_parameters("BTCUSDT").status, 1)
         self.assertEqual(self.client.post("/ajustes/mercado/", params.MARKET_DEFAULTS,
                                          HTTP_HOST="localhost").status_code, 302)

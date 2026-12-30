@@ -94,7 +94,6 @@ h2 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
   min-height: 2.55rem;
   cursor: pointer;
 }
-.trade-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 button, select, input { font: inherit; }
 button:disabled, select:disabled { opacity: .58; cursor: default; }
 select, input:not([type="checkbox"]):not([type="hidden"]) {

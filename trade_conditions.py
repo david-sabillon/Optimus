@@ -5,7 +5,7 @@ from activity import event
 from bybit_modules import open_usdt_positions, send_order_to_bybit
 from market_data import entry_market_valid
 from risk import entry_prices
-from miscelaneos import write_messages, send_telegram_notification
+from miscelaneos import write_messages
 
 
 def average_true_range(bars):
@@ -65,7 +65,6 @@ def enter_position(symbol, direction, parameters, settings, accepted):
         accepted.add((symbol, side))
         message = f"{datetime.now():%Y-%m-%d %H:%M}: {symbol} Orden {direction} aceptada (Valeria)."
         write_messages(message)
-        send_telegram_notification(message, parameters.tg_bot_token, parameters.tg_chat_id)
     else:
         event("entrada.sin_confirmar", "ERROR", simbolo=symbol)
     return sent

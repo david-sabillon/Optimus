@@ -84,7 +84,6 @@ for (const row of document.querySelectorAll("[data-asset]")) {
   const select = directionForm.elements.direccion;
   const tradeForm = row.querySelector("[data-trade-form]");
   const tradeButton = tradeForm.querySelector("button");
-  const tradeValue = tradeForm.elements.trade_now;
   const isEnabled = () => toggle.getAttribute("aria-checked") === "true";
   let version = 0;
 
@@ -93,12 +92,6 @@ for (const row of document.querySelectorAll("[data-asset]")) {
     statusForm.elements.status.value = enabled ? "0" : "1";
     statusForm.querySelector(".switch-label").textContent = enabled ? "Encendido" : "Apagado";
     select.disabled = tradeButton.disabled = !enabled;
-  }
-
-  function showTradeRequest(pending) {
-    tradeValue.value = pending ? "false" : "true";
-    tradeButton.setAttribute("aria-pressed", String(pending));
-    tradeButton.textContent = pending ? "Cancelar solicitud" : "Operar ahora";
   }
 
   assetControls.set(row.dataset.asset, {
@@ -124,7 +117,6 @@ for (const row of document.querySelectorAll("[data-asset]")) {
     update(state, previousVersion) {
       if (toggle.disabled || version !== previousVersion) return;
       showStatus(state.status === 1);
-      showTradeRequest(state.status === 1 && state.trade_now);
     },
   });
 
@@ -136,7 +128,6 @@ for (const row of document.querySelectorAll("[data-asset]")) {
     tradeButton.disabled = true;
     if (await save(statusForm, toggle)) {
       showStatus(enabled);
-      if (!enabled) showTradeRequest(false);
     }
     select.disabled = tradeButton.disabled = !isEnabled();
     applyAssetFilter();
@@ -158,11 +149,33 @@ for (const row of document.querySelectorAll("[data-asset]")) {
   tradeForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     version++;
-    const pending = tradeValue.value === "true";
-    toggle.disabled = select.disabled = true;
-    if (await save(tradeForm, tradeButton)) showTradeRequest(pending);
-    toggle.disabled = select.disabled = false;
-    applyAssetFilter();
+    if (!isEnabled() || tradeButton.disabled) return;
+    toggle.disabled = select.disabled = tradeButton.disabled = true;
+    tradeButton.textContent = "Procesando…";
+    try {
+      const values = new FormData(tradeForm);
+      values.set("direccion", savedDirection);
+      const response = await panelFetch(tradeForm.action, {
+        method: "POST",
+        body: values,
+        headers: { Accept: "application/json" },
+      });
+      const result = await response.json();
+      if (response.ok && result.accepted) {
+        showStatus(false);
+        notify(`${row.dataset.symbol} · Orden aceptada por Bybit`);
+      } else {
+        notify(result.error || "Entrada sin confirmar. Comprueba Bybit antes de repetir.", true);
+      }
+    } catch {
+      notify("Entrada sin confirmar. Comprueba Bybit antes de repetir.", true);
+    } finally {
+      version++;
+      toggle.disabled = false;
+      select.disabled = tradeButton.disabled = !isEnabled();
+      tradeButton.textContent = "Operar ahora";
+      applyAssetFilter();
+    }
   });
 
   charts.set(row.dataset.symbol, row.querySelector(".symbol"));

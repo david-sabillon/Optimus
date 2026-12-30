@@ -77,7 +77,6 @@ class RiskTests(TestCase):
         self.assertIn("cursor=A%3D1", get.call_args.kwargs["params"])
 
     @patch("trade_conditions.write_messages")
-    @patch("trade_conditions.send_telegram_notification")
     @patch("trade_conditions.send_order_to_bybit", return_value=True)
     @patch("trade_conditions.open_usdt_positions", return_value={("A", "Buy"), ("B", "Sell")})
     def test_accepted_orders_count_before_exchange_refresh(self, positions, order, *_):

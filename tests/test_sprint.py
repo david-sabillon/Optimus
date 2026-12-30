@@ -63,7 +63,7 @@ class Conditions(unittest.TestCase):
             with self.assertRaises(ValueError):
                 heikin_ashi(incomplete, START)
 
-    @patch("trade_conditions.send_telegram_notification")
+    @patch("miscelaneos.requests.post")
     @patch("trade_conditions.write_messages")
     @patch("trade_conditions.send_order_to_bybit", return_value=True)
     @patch("trade_conditions.open_usdt_positions", return_value=set())
@@ -73,12 +73,13 @@ class Conditions(unittest.TestCase):
         [(START - i * BLOCK) * 1000, 100, 125, 100, 100] for i in range(16)])
     @patch("risk.get_linear_instrument", return_value={"priceFilter": {"tickSize": 1}, "lotSizeFilter": {
         "qtyStep": 1, "minOrderQty": 1, "maxMktOrderQty": 100, "minNotionalValue": 5}})
-    def test_protections(self, instrument, candles, clock, market, positions, order, *_):
+    def test_protections(self, instrument, candles, clock, market, positions, order, log, post):
         settings = SimpleNamespace(**RISK_DEFAULTS)
         for direction, side, stop, target in [("alcista", "Buy", 50, 150), ("bajista", "Sell", 150, 50)]:
             p = params(status=1, direccion=direction)
             self.assertTrue(enter_position("A", direction, p, settings, set()))
             order.assert_called_with("A", side, "", "", qty="3", url="orders", stoploss=str(stop), takeprofit=str(target))
+        post.assert_not_called()
 
 
 class Cycles(unittest.TestCase):
@@ -93,7 +94,6 @@ class Cycles(unittest.TestCase):
         self.exit = self.enterContext(patch.object(main, "send_close_to_bybit"))
         self.entry = self.enterContext(patch.object(main, "enter_position", return_value=True))
         self.disable = self.enterContext(patch.object(main, "disable_asset"))
-        self.consume = self.enterContext(patch.object(main, "consume_trade_now", return_value="bajista"))
         self.enterContext(patch.object(main, "get_position_pnl", return_value=10))
         self.enterContext(patch.object(main, "log"))
 
@@ -142,7 +142,7 @@ class Cycles(unittest.TestCase):
         main.check_exit("A", "Sell", Candle(0, 100, 101, 99, 101), params())
         self.exit.assert_called_once()
 
-    def test_hourly_order_requires_request_and_current_signal(self):
+    def test_hourly_cycle_ignores_legacy_requests(self):
         self.cycle(0, 109)
         self.config.return_value = params(status=1)
         self.cycle(1, 100)
@@ -151,8 +151,8 @@ class Cycles(unittest.TestCase):
         self.cycle(2, 109)
         self.entry.assert_not_called()
         self.cycle(3, 100)
-        self.entry.assert_called_once()
-        self.disable.assert_called_once_with("A")
+        self.entry.assert_not_called()
+        self.disable.assert_not_called()
 
     def test_no_order_for_plain_color_change(self):
         self.config.return_value = params(status=1, trade_now=True)
@@ -241,7 +241,53 @@ class PanelTests(TestCase):
             self.assertEqual(client.post("/ajustes/", post | {"sprint_wick_pct": 101}).status_code, 400)
             client.post("/activos/a/estado/", {"status": "1"})
             client.post("/activos/a/direccion/", {"direccion": "bajista"})
-            client.post("/activos/a/operar/", {"trade_now": "true"})
+            self.assertNotIn("Cancelar solicitud", html)
             self.assertEqual(json.loads(asset.read_text()), {
-                "symbol": "A", "status": 1, "direccion": "bajista", "trade_now": True,
+                "symbol": "A", "status": 1, "direccion": "bajista",
             })
+
+    @patch("main.get_global_parameters", return_value=SETTINGS)
+    @patch("main.is_position_open", return_value=False)
+    @patch("main.get_kline_data", return_value=data(100))
+    @patch("trade_conditions.open_usdt_positions", return_value=set())
+    @patch("trade_conditions.entry_market_valid", return_value=True)
+    @patch("trade_conditions.entry_prices", return_value=("3", "150", "50"))
+    @patch("trade_conditions.send_order_to_bybit", return_value=True)
+    @patch("miscelaneos.requests.post")
+    def test_immediate_entry_on_live_signal(self, post, order, prices, market, positions, candles, side, settings):
+        directory = scanner.DB_PATH.parent
+        self.enterContext(patch("panel.views.JSON_DIR", directory))
+        self.enterContext(patch("parameters_file.JSON_DIR", directory))
+        self.enterContext(patch("main.time.time", return_value=START + 1234))
+        asset = directory / "parameters_a.json"
+        config = dict(symbol="A", status=1, direccion="bajista", asset="A", crypto="USDT",
+                      software="test", api_key_valeria="", api_secret_valeria="", bot_token="",
+                      chat_id="", url_demo="orders", url_position_demo="positions")
+        asset.write_text(json.dumps(config))
+        with scanner.database() as db:
+            scanner.evaluate(db, "A", heikin_ashi(data(100), START), START + 70, SETTINGS, full_scan=True)
+        self.client.force_login(self.user)
+
+        def click(direction="bajista"):
+            return self.client.post("/activos/a/operar/", {"trade_now": "true", "direccion": direction},
+                                    HTTP_ACCEPT="application/json")
+
+        settings.return_value = SimpleNamespace(system_on=False)
+        self.assertEqual(click().status_code, 409)
+        candles.assert_not_called()
+        settings.return_value = SETTINGS
+        self.assertEqual(click("alcista").status_code, 409)
+        candles.return_value = data(109)
+        self.assertEqual(click().status_code, 409)
+        candles.return_value = data(100)
+        side.return_value = "Buy"
+        self.assertEqual(click().status_code, 409)
+        side.return_value = False
+        order.assert_not_called()
+        self.assertEqual(json.loads(asset.read_text()), config)
+        self.assertEqual(click().json(), {"accepted": True})
+        self.assertEqual(json.loads(asset.read_text())["status"], 0)
+        self.assertEqual(click().status_code, 409)
+        order.assert_called_once_with("A", "Sell", "", "", qty="3", url="orders",
+                                      stoploss="150", takeprofit="50")
+        post.assert_not_called()

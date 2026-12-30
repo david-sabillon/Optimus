@@ -9,8 +9,8 @@ import market_store
 from bybit_modules import open_usdt_positions, get_kline_data, is_position_open, send_close_to_bybit, get_position_pnl
 from calculations import CANDLE_SECONDS, HISTORICAL_CANDLES, heikin_ashi
 from miscelaneos import send_telegram_notification
-from parameters_file import consume_trade_now, disable_asset, get_parameters, get_global_parameters
-from scanner import database, evaluate, monitored_symbols
+from parameters_file import disable_asset, get_parameters, get_global_parameters
+from scanner import current_direction, database, entry_lock, evaluate, monitored_symbols
 from symbols import SYMBOLS
 from trade_conditions import enter_position
 
@@ -46,9 +46,9 @@ def check_symbol(db, symbol, now, settings, full_scan, accepted, *, member=None,
 
     # Las salidas son independientes de la detección y del estado de las entradas.
     side = None
-    if (full_scan and member is None) or (params.status == 1 and (params.trade_now or full_scan)):
+    if full_scan and (member is None or params.status == 1):
         side = is_position_open(symbol, params.api_key_valeria, params.api_secret_valeria, params.url_position)
-        if member is None and full_scan and side in ("Buy", "Sell"):
+        if member is None and side in ("Buy", "Sell"):
             check_exit(symbol, side, bars[-2], params)
 
     # Un símbolo retenido solo por posición o señal no inicia más patrones tras el plazo.
@@ -61,30 +61,68 @@ def check_symbol(db, symbol, now, settings, full_scan, accepted, *, member=None,
         delivered = send_telegram_notification(message, params.tg_bot_token, params.tg_chat_id)
         log(message if delivered else f"{message} Telegram no confirmó el envío.")
 
-    # La vigilancia no requiere encender el activo. Entre cierres solo se consulta
-    # la posición si hay una solicitud explícita para una posible entrada.
-    if signal or params.trade_now or params.status == 1:
+    if signal or params.status == 1:
         event("entrada.evaluacion", senal=signal.direction if signal else None,
-              direccion=params.direccion, habilitado=params.status, solicitud=params.trade_now,
+              direccion=params.direccion, habilitado=params.status,
               posicion=side, mercado_valido=eligible)
     if params.status != 1 or side is not False:
         return
-    if params.trade_now:
-        params.direccion = consume_trade_now(symbol)
-        if params.direccion is None:
-            return
-
-    if signal and (params.trade_now or signal.closed) and signal.direction == params.direccion:
+    if signal and signal.closed and signal.direction == params.direccion:
         if not eligible:
             log(f"{symbol} Entrada omitida. Sin validación de mercado vigente.")
             return
-        if enter_position(symbol, signal.direction, params, settings, accepted):
-            if member:
-                market_store.set_managed(db, symbol, "Buy" if signal.direction == "alcista" else "Sell")
-            disable_asset(symbol)
+        with entry_lock():
+            execute_entry(db, symbol, signal.direction, settings, accepted, member)
     elif full_scan:
         disable_asset(symbol)
         log(f"{symbol} Sin señal Sprint en la dirección seleccionada al cierre de 4H. Activo apagado.")
+
+
+def execute_entry(db, symbol, direction, settings, accepted, member):
+    # Releer bajo el bloqueo por si otro proceso acaba de operar y apagar el activo.
+    params = get_parameters(symbol)
+    if params.status != 1 or params.direccion != direction:
+        return False
+    if not enter_position(symbol, direction, params, settings, accepted):
+        return False
+    if member:
+        market_store.set_managed(db, symbol, "Buy" if direction == "alcista" else "Sell")
+    disable_asset(symbol)
+    return True
+
+
+def trade_now(symbol, direction=None):
+    """Ejecuta una solicitud web una sola vez. No la deja pendiente para otro ciclo."""
+    with context(simbolo=symbol, origen="panel"), database() as db:
+        settings = get_global_parameters()
+        if not settings.system_on:
+            return "El procesamiento global está apagado."
+        params = get_parameters(symbol)
+        if params.status != 1:
+            return "Enciende el activo antes de operar."
+        if direction is not None and direction != params.direccion:
+            return "La dirección ha cambiado. Actualiza el panel antes de operar."
+        rows = get_kline_data(symbol, interval="240", limit=HISTORICAL_CANDLES, max_retries=2)
+        now = int(time.time())
+        bars = heikin_ashi(rows, now - now % CANDLE_SECONDS)
+        if current_direction(db, symbol, bars, now) != params.direccion:
+            return "No hay una señal Sprint vigente en la dirección seleccionada."
+        side = is_position_open(symbol, params.api_key_valeria, params.api_secret_valeria, params.url_position)
+        if side is not False:
+            return "Hay una posición abierta o no se pudo comprobar su estado."
+        with entry_lock():
+            settings = get_global_parameters()
+            if not settings.system_on:
+                return "El procesamiento global está apagado."
+            now = int(time.time())
+            if now - now % CANDLE_SECONDS != bars[-1].start:
+                return "Ha cambiado la vela de 4H. Vuelve a comprobar la señal."
+            member = market_store.members(db).get(symbol) if params.dynamic else None
+            if params.dynamic and (not settings.dynamic_market or not member or not market_store.entry_allowed(member, now)):
+                return "El activo no tiene una validación de mercado vigente."
+            if not execute_entry(db, symbol, params.direccion, settings, set(), member):
+                return "Entrada bloqueada o sin confirmar. Revisa el registro y Bybit antes de repetir."
+        return None
 
 
 def dynamic_exits(db, current, now):

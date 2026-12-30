@@ -16,6 +16,7 @@ from django.views.csrf import csrf_failure as default_csrf_failure
 from activity import event
 from .security import client_ip
 from config_storage import configuration_lock, read_config, write_config
+import main
 import market_store
 import scanner
 from parameters_file import JSON_DIR, MARKET_DEFAULTS, RISK_DEFAULTS, SPRINT_DEFAULTS, tradingview_url
@@ -37,13 +38,6 @@ class StatusForm(forms.Form):
 
 class DirectionForm(forms.Form):
     direccion = forms.ChoiceField(choices=DIRECTIONS)
-
-
-class TradeNowForm(forms.Form):
-    trade_now = forms.TypedChoiceField(
-        choices=[("true", "Pendiente"), ("false", "Inactivo")],
-        coerce=lambda value: value == "true",
-    )
 
 
 class AssetSettingsForm(forms.Form):
@@ -116,7 +110,7 @@ def trade_requests(request):
     current, run, _ = market_state()
     for key, path in asset_paths(current).items():
         config = read_config(path)
-        states[key] = {"status": config["status"], "trade_now": config.get("trade_now") is True}
+        states[key] = {"status": config["status"]}
     return JsonResponse(states, headers={"Cache-Control": "no-store",
                                          "X-Market-Run": str(run["checked"] if run else 0)})
 
@@ -173,7 +167,6 @@ def dashboard(request):
             "signal": scan["signals"].get(config["symbol"]),
             "status": config["status"],
             "direction": config.get("direccion", "alcista"),
-            "trade_now": config.get("trade_now") is True,
             "dynamic": path.parent != JSON_DIR,
             "suspended": path.parent != JSON_DIR and not current[config["symbol"]]["eligible"],
             "form": None if path.parent != JSON_DIR else AssetSettingsForm(
@@ -257,14 +250,32 @@ def update_asset(request, asset, section):
     path = asset_paths().get(asset)
     forms_by_section = {
         "estado": StatusForm, "direccion": DirectionForm,
-        "operar": TradeNowForm, "ajustes": AssetSettingsForm,
+        "ajustes": AssetSettingsForm,
     }
-    if path and path.parent != JSON_DIR:
+    if path is None:
+        raise Http404
+    if section == "operar":
+        if request.POST.get("trade_now") != "true":
+            return JsonResponse({"error": "Solicitud de entrada no válida."}, status=400)
+        symbol = asset.upper()
+        event("panel.operar", simbolo=symbol, usuario=request.user.get_username(), ip=client_ip(request))
+        try:
+            error = main.trade_now(symbol, request.POST.get("direccion"))
+        except main.CYCLE_ERRORS as exc:
+            event("panel.error_entrada", "ERROR", simbolo=symbol, tipo=type(exc).__name__)
+            return JsonResponse({"error": "Entrada sin confirmar. Comprueba Bybit antes de repetir."}, status=502)
+        if error:
+            event("panel.entrada_no_confirmada", "WARNING", simbolo=symbol, motivo=error)
+            return JsonResponse({"error": error}, status=409)
+        if request.headers.get("Accept") == "application/json":
+            return JsonResponse({"accepted": True})
+        return redirect("dashboard")
+    if path.parent != JSON_DIR:
         forms_by_section.pop("ajustes")
     form_class = forms_by_section.get(section)
-    if path is None or form_class is None:
+    if form_class is None:
         raise Http404
-    return save(request, path, form_class(request.POST), requires_active=section in {"direccion", "operar"})
+    return save(request, path, form_class(request.POST), requires_active=section == "direccion")
 
 
 @require_POST
